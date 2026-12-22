@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="Player Avatar">
+  <defs>
+    <linearGradient id="plBg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22301e"/>
+      <stop offset="100%" stop-color="#1d241c"/>
+    </linearGradient>
+    <linearGradient id="plGreen" x1="64" y1="22" x2="64" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#a5df69"/>
+      <stop offset="100%" stop-color="#60993a"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="26" fill="url(#plBg)"/>
+  <rect x="3" y="3" width="122" height="122" rx="23" stroke="#81b64c" stroke-width="3" stroke-opacity="0.65"/>
+  <circle cx="64" cy="44" r="16" fill="url(#plGreen)"/>
+  <rect x="46" y="59" width="36" height="8" rx="4" fill="url(#plGreen)"/>
+  <path d="M52 67 H76 C76 81 80 93 88 102 C90 105 90 109 86 111 C79 114 49 114 42 111 C38 109 38 105 40 102 C48 93 52 81 52 67 Z" fill="url(#plGreen)"/>
+</svg>

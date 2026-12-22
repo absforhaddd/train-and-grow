@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#262421"/>
+  <rect x="18" y="18" width="476" height="476" rx="96" fill="#302e2b" stroke="#81b64c" stroke-opacity="0.22" stroke-width="6"/>
+  <defs>
+    <linearGradient id="icoPawn" x1="256" y1="84" x2="256" y2="424" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#a5df69"/>
+      <stop offset="50%" stop-color="#81b64c"/>
+      <stop offset="100%" stop-color="#538432"/>
+    </linearGradient>
+    <linearGradient id="icoLeaf" x1="270" y1="62" x2="342" y2="124" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#dcff9f"/>
+      <stop offset="100%" stop-color="#7bc043"/>
+    </linearGradient>
+  </defs>
+  <!-- Subtle sprout leaf -->
+  <path d="M268 106 C282 68 320 56 346 66 C340 96 312 120 274 120 Z" fill="url(#icoLeaf)"/>
+  <!-- Pawn head -->
+  <circle cx="256" cy="154" r="56" fill="url(#icoPawn)"/>
+  <ellipse cx="236" cy="136" rx="18" ry="11" transform="rotate(-28 236 136)" fill="#e2ffba" opacity="0.55"/>
+  <!-- Collar -->
+  <rect x="190" y="204" width="132" height="28" rx="14" fill="url(#icoPawn)"/>
+  <!-- Body -->
+  <path d="M210 232 H302 C300 284 316 334 348 372 C358 384 358 402 344 412 C324 428 188 428 168 412 C154 402 154 384 164 372 C196 334 212 284 210 232 Z" fill="url(#icoPawn)"/>
+  <!-- Base shadow -->
+  <path d="M166 402 C188 420 324 420 346 402 C346 418 324 432 256 432 C188 432 166 418 166 402 Z" fill="#467329" opacity="0.78"/>
+</svg>

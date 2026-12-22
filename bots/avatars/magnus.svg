@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="Magnus Carlsen Bot Avatar">
+  <defs>
+    <linearGradient id="mgBg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2a241b"/>
+      <stop offset="55%" stop-color="#1e1c1a"/>
+      <stop offset="100%" stop-color="#3c2f18"/>
+    </linearGradient>
+    <linearGradient id="mgGold" x1="34" y1="18" x2="94" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffe18c"/>
+      <stop offset="52%" stop-color="#f5b83d"/>
+      <stop offset="100%" stop-color="#b87b14"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="26" fill="url(#mgBg)"/>
+  <rect x="3" y="3" width="122" height="122" rx="23" stroke="url(#mgGold)" stroke-width="3" stroke-opacity="0.72"/>
+
+  <!-- Subtle Norwegian-inspired diagonal aura -->
+  <circle cx="64" cy="54" r="38" fill="#f5b83d" fill-opacity="0.1"/>
+
+  <!-- World Champion Crown -->
+  <path d="M40 36 L47 22 L64 31 L81 22 L88 36 Z" fill="url(#mgGold)"/>
+  <circle cx="47" cy="20" r="2.8" fill="#ffe9a6"/>
+  <circle cx="64" cy="28" r="2.8" fill="#ffe9a6"/>
+  <circle cx="81" cy="20" r="2.8" fill="#ffe9a6"/>
+
+  <!-- Stylized GM King / Portrait Silhouette -->
+  <circle cx="64" cy="57" r="17" fill="#e6d6be"/>
+  <path d="M47 54 C48 42 56 38 64 38 C73 38 80 43 81 54 C76 49 71 47 64 47 C57 47 51 49 47 54 Z" fill="#5e462d"/>
+  <!-- Sharp suit shoulders -->
+  <path d="M26 116 C28 92 43 80 64 80 C85 80 100 92 102 116 Z" fill="#2d3138"/>
+  <path d="M55 81 L64 98 L73 81 Z" fill="#f5f5f5"/>
+  <path d="M62 86 L64 104 L66 86 Z" fill="#d99a26"/>
+
+  <!-- GM Crest Pill -->
+  <rect x="78" y="96" width="38" height="20" rx="7" fill="url(#mgGold)"/>
+  <text x="97" y="110" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="11.5" fill="#1f1b14">GM</text>
+</svg>

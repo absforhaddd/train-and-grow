@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#262421" />
+  <meta name="description" content="Train and Grow: Play against Magnus Carlsen Classical Bot and Stockfish 19 NNUE, then analyze every game with instant Game Review." />
+  <title>Train and Grow Chess</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="assets/icon.svg" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <!-- 1. Animated Launch Splash Screen -->
+  <div id="splash-screen" class="splash-screen" role="status" aria-label="Loading Train and Grow Chess">
+    <div class="splash-logo-wrap">
+      <img src="assets/logo.svg" alt="Train and Grow Logo" />
+    </div>
+    <div class="splash-brand">
+      <h1 class="splash-title">Train and <span>Grow</span></h1>
+      <p class="splash-subtitle">Magnus Classical AI · Stockfish 19 NNUE</p>
+    </div>
+    <div class="splash-loader-track" aria-hidden="true">
+      <div class="splash-loader-bar"></div>
+    </div>
+  </div>
+
+  <!-- 2. Main App Shell -->
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="app-topbar">
+      <div class="brand-lockup">
+        <button id="btn-play-back" class="icon-btn" type="button" title="Home" aria-label="Go to Home">
+          <img src="assets/logo.svg" alt="" style="width:28px;height:24px;" />
+        </button>
+        <div class="brand-lockup-text">Train and <span>Grow</span></div>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-sound-toggle" class="icon-btn" type="button" title="Mute sounds" aria-label="Toggle sound">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
+          </svg>
+        </button>
+        <button class="icon-btn" type="button" data-open-review title="Open Game Review" aria-label="Open Game Review">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-6m4 6V7m4 10v-3M5 21h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="main-container">
+      <!-- ================= VIEW: HOME ================= -->
+      <section id="view-home" class="home-stack" aria-label="Home">
+        <div class="hero-banner">
+          <div class="hero-text">
+            <span class="pill pill-green">100% Free · Offline-Ready</span>
+            <h1>Train like a Champion.</h1>
+            <p>Challenge Magnus Carlsen's real FIDE Classical repertoire or any Stockfish 19 level from 0 to 20, then review every move.</p>
+            <div style="margin-top:12px;">
+              <button id="btn-hero-play" type="button" class="btn-3d btn-3d-green" style="padding:10px 18px;font-size:14.5px;">
+                Play Magnus Now
+              </button>
+            </div>
+          </div>
+          <img class="hero-emblem" src="assets/logo.svg" alt="Train and Grow Emblem" />
+        </div>
+
+        <div>
+          <div class="section-header">
+            <h2 class="section-title">Choose Your Opponent</h2>
+            <span class="pill pill-muted">Plug-and-Play Bots</span>
+          </div>
+          <div id="bot-grid" class="bot-grid">
+            <!-- Dynamically loaded from bots/bots.json -->
+          </div>
+        </div>
+
+        <div>
+          <div class="section-header">
+            <h2 class="section-title">Your Local Progress</h2>
+            <button type="button" class="section-link" data-nav="history" onclick="document.querySelector('[data-nav=history]').click()">View History</button>
+          </div>
+          <div class="stats-strip">
+            <div class="stat-tile">
+              <div id="stat-total" class="stat-val">0</div>
+              <div class="stat-lbl">Games Played</div>
+            </div>
+            <div class="stat-tile">
+              <div id="stat-wins" class="stat-val green">0</div>
+              <div class="stat-lbl">Wins</div>
+            </div>
+            <div class="stat-tile">
+              <div id="stat-draws" class="stat-val">0</div>
+              <div class="stat-lbl">Draws</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="review-cta-card">
+          <div>
+            <div style="font-size:15px;font-weight:800;">Game Review &amp; PGN Analyzer</div>
+            <div style="font-size:12.5px;color:var(--text-secondary);margin-top:2px;">Paste or review any game powered by local Stockfish 19 NNUE.</div>
+          </div>
+          <button type="button" class="btn-3d btn-3d-secondary" data-open-review style="padding:10px 14px;font-size:13px;flex-shrink:0;">
+            Open Review
+          </button>
+        </div>
+      </section>
+
+      <!-- ================= VIEW: PLAY ================= -->
+      <section id="view-play" class="hidden" aria-label="Play Chess">
+        <div class="play-layout">
+          <div class="board-column">
+            <!-- Opponent Bar -->
+            <div class="player-bar">
+              <div class="player-info">
+                <div class="player-avatar-sm">
+                  <img id="opp-avatar" src="bots/avatars/magnus.svg" alt="Opponent" />
+                </div>
+                <div>
+                  <div class="player-name-row">
+                    <span id="opp-name">Magnus Carlsen</span>
+                    <span id="opp-rating" class="player-rating">(2882)</span>
+                  </div>
+                  <div id="opp-captured" class="captured-row"></div>
+                </div>
+              </div>
+              <div id="bot-status-pill" class="bot-status-pill">Ready</div>
+            </div>
+
+            <!-- Chessboard Stage -->
+            <div class="board-stage">
+              <div id="chessboard-grid" class="board-grid" role="grid" aria-label="Chessboard"></div>
+              <svg id="board-arrows-svg" class="board-arrows-svg" viewBox="0 0 800 800" aria-hidden="true"></svg>
+            </div>
+
+            <!-- Visual-Only Past Move Notice -->
+            <div id="inspect-banner" class="inspect-banner hidden">
+              <span id="inspect-text">Viewing Move 1 (Visual Only)</span>
+              <button id="btn-return-live" type="button">Return to Live</button>
+            </div>
+
+            <!-- Player Bar -->
+            <div class="player-bar">
+              <div class="player-info">
+                <div class="player-avatar-sm">
+                  <img src="bots/avatars/player.svg" alt="You" />
+                </div>
+                <div>
+                  <div class="player-name-row">
+                    <span id="player-name">You</span>
+                    <span id="player-color-badge" class="pill pill-muted">White</span>
+                  </div>
+                  <div id="player-captured" class="captured-row"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Controls Column (stacks below board on mobile, right sidebar on desktop) -->
+          <div class="play-sidebar">
+            <!-- Live Classical Book Citation Bar -->
+            <div id="book-info-bar" class="book-info-bar hidden"></div>
+
+            <!-- Horizontal Move Strip + < > Visual Arrows -->
+            <div class="move-strip-bar">
+              <button id="btn-step-back" class="move-arrow-btn" type="button" title="Previous move (ArrowLeft)" aria-label="Step backward">
+                <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+                </svg>
+              </button>
+              <div id="move-strip-scroll" class="move-strip-scroll" aria-label="Move history">
+                <span class="move-num">Start position</span>
+              </div>
+              <button id="btn-step-fwd" class="move-arrow-btn" type="button" title="Next move (ArrowRight)" aria-label="Step forward">
+                <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+                </svg>
+              </button>
+            </div>
+
+            <!-- 4-Button Bottom Action Bar (matching 1000333376.jpg) -->
+            <div class="game-action-bar">
+              <button id="btn-options" class="game-action-btn" type="button">
+                <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+                </svg>
+                <span>Options</span>
+              </button>
+              <button id="btn-resign" class="game-action-btn danger-hover" type="button">
+                <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 21V4m0 0h11l-1.5 4.5L15 13H4"/>
+                </svg>
+                <span>Resign</span>
+              </button>
+              <button id="btn-hint" class="game-action-btn" type="button">
+                <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 18h6m-5 4h4M12 2a7 7 0 00-4 12.74V17h8v-2.26A7 7 0 0012 2z"/>
+                </svg>
+                <span>Hint</span>
+              </button>
+              <button id="btn-undo" class="game-action-btn" type="button">
+                <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a6 6 0 010 12h-2M3 10l5-5M3 10l5 5"/>
+                </svg>
+                <span>Undo</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= VIEW: HISTORY ================= -->
+      <section id="view-history" class="hidden" aria-label="Match History">
+        <div class="section-header">
+          <h2 class="section-title" style="font-size:19px;">Match History</h2>
+          <button id="btn-clear-history" type="button" class="pill pill-danger hidden">Clear All</button>
+        </div>
+        <div id="history-list" class="history-list"></div>
+      </section>
+    </main>
+
+    <!-- 3. Bottom Navigation Bar (Left Sidebar on Desktop >= 900px) -->
+    <nav class="bottom-nav" aria-label="Primary Navigation">
+      <button class="nav-tab active" type="button" data-nav="home">
+        <svg fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
+        </svg>
+        <span>Home</span>
+      </button>
+      <button class="nav-tab" type="button" data-nav="play">
+        <svg fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/>
+          <circle cx="12" cy="12" r="9"/>
+        </svg>
+        <span>Play</span>
+      </button>
+      <button class="nav-tab" type="button" data-nav="history">
+        <svg fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+        <span>History</span>
+      </button>
+      <button class="nav-tab" type="button" data-open-review>
+        <svg fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-6m4 6V7m4 10v-3M5 21h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+        </svg>
+        <span>Review</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ================= MODALS ================= -->
+  <!-- Legend / Magnus Setup Modal -->
+  <div id="modal-legend-setup" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="legend-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <img id="legend-modal-avatar" src="bots/avatars/magnus.svg" alt="" style="width:42px;height:42px;border-radius:10px;" />
+          <div>
+            <h3 id="legend-modal-title" class="modal-title">Magnus Carlsen</h3>
+            <div id="legend-modal-sub" style="font-size:12px;color:var(--text-secondary);">Choose strength and color</div>
+          </div>
+        </div>
+        <button class="modal-close" type="button" data-close-modal="modal-legend-setup" aria-label="Close">✕</button>
+      </div>
+      <div id="legend-tier-list" class="tier-list"></div>
+      <span class="color-picker-label">I want to play as:</span>
+      <div id="legend-color-picker" class="color-picker-row">
+        <button type="button" class="color-btn selected" data-color="w"><span class="color-swatch swatch-white"></span><span>White</span></button>
+        <button type="button" class="color-btn" data-color="random"><span class="color-swatch swatch-random"></span><span>Random</span></button>
+        <button type="button" class="color-btn" data-color="b"><span class="color-swatch swatch-black"></span><span>Black</span></button>
+      </div>
+      <button id="btn-start-legend" type="button" class="btn-3d btn-3d-green btn-full">Start Match</button>
+    </div>
+  </div>
+
+  <!-- Stockfish 19 Setup Modal -->
+  <div id="modal-sf-setup" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sf-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <img id="sf-modal-avatar" src="bots/avatars/stockfish.svg" alt="" style="width:42px;height:42px;border-radius:10px;" />
+          <div>
+            <h3 id="sf-modal-title" class="modal-title">Stockfish 19</h3>
+            <div style="font-size:12px;color:var(--text-secondary);">NNUE SFNNv16 Direct Engine</div>
+          </div>
+        </div>
+        <button class="modal-close" type="button" data-close-modal="modal-sf-setup" aria-label="Close">✕</button>
+      </div>
+      <div class="sf-slider-box">
+        <div class="sf-slider-head">
+          <span style="font-size:13px;font-weight:700;">Skill Level (0 to 20)</span>
+          <span id="sf-level-badge" class="sf-level-badge">Level 10 (~1900)</span>
+        </div>
+        <input id="sf-level-slider" class="sf-range" type="range" min="0" max="20" step="1" value="10" />
+        <div class="sf-slider-ticks">
+          <span>0 Beginner</span>
+          <span>10 Club</span>
+          <span>20 Max</span>
+        </div>
+      </div>
+      <span class="color-picker-label">I want to play as:</span>
+      <div id="sf-color-picker" class="color-picker-row">
+        <button type="button" class="color-btn selected" data-color="w"><span class="color-swatch swatch-white"></span><span>White</span></button>
+        <button type="button" class="color-btn" data-color="random"><span class="color-swatch swatch-random"></span><span>Random</span></button>
+        <button type="button" class="color-btn" data-color="b"><span class="color-swatch swatch-black"></span><span>Black</span></button>
+      </div>
+      <button id="btn-start-sf" type="button" class="btn-3d btn-3d-green btn-full">Start Match</button>
+    </div>
+  </div>
+
+  <!-- Game Options Modal -->
+  <div id="modal-options" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title">Match Options</h3>
+        <button class="modal-close" type="button" data-close-modal="modal-options" aria-label="Close">✕</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <button id="opt-flip-board" type="button" class="btn-3d btn-3d-secondary btn-full">Flip Board</button>
+        <button id="opt-sound-toggle" type="button" class="btn-3d btn-3d-secondary btn-full"><span id="opt-sound-label">Sound: On (Tap to Mute)</span></button>
+        <button id="opt-copy-pgn" type="button" class="btn-3d btn-3d-secondary btn-full">Copy Live PGN</button>
+        <button id="opt-new-match" type="button" class="btn-3d btn-3d-danger btn-full">Leave &amp; Return Home</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Resign Confirmation Modal -->
+  <div id="modal-resign-confirm" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card" style="text-align:center;">
+      <h3 class="modal-title" style="margin-bottom:6px;">Resign this match?</h3>
+      <p style="font-size:13px;color:var(--text-secondary);margin:0 0 18px;">Your game will still be saved to History so you can review it.</p>
+      <div class="result-actions-secondary">
+        <button type="button" class="btn-3d btn-3d-secondary" data-close-modal="modal-resign-confirm">Keep Playing</button>
+        <button id="btn-confirm-resign" type="button" class="btn-3d btn-3d-danger">Resign</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Post-Game Result Modal (matching 1000333377.jpg) -->
+  <div id="modal-game-over" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card result-modal-body">
+      <div style="display:flex;justify-content:flex-end;">
+        <button class="modal-close" type="button" data-close-modal="modal-game-over" aria-label="Close">✕</button>
+      </div>
+      <div style="width:62px;height:52px;margin:0 auto 4px;">
+        <img src="assets/logo.svg" alt="" style="width:100%;height:100%;object-fit:contain;" />
+      </div>
+      <h3 id="result-headline" class="result-headline">Match Complete</h3>
+      <p id="result-reason" class="result-reason">Saved to History</p>
+      <button id="btn-result-review" type="button" class="btn-3d btn-3d-green btn-full">Game Review</button>
+      <div class="result-actions-secondary">
+        <button id="btn-result-newbot" type="button" class="btn-3d btn-3d-secondary">New Bot</button>
+        <button id="btn-result-rematch" type="button" class="btn-3d btn-3d-secondary">Rematch</button>
+      </div>
+      <button id="btn-result-copy-pgn" type="button" style="margin-top:12px;font-size:12.5px;font-weight:700;color:var(--text-secondary);">Copy Official PGN</button>
+    </div>
+  </div>
+
+  <!-- Pawn Promotion Picker Modal -->
+  <div id="modal-promotion" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title">Promote Pawn</h3>
+        <button class="modal-close" type="button" data-close-modal="modal-promotion" aria-label="Cancel">✕</button>
+      </div>
+      <div id="promo-grid" class="promo-grid"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Local Offline Scripts (Zero External CDNs) -->
+  <script src="js/vendor/chess.js"></script>
+  <script src="js/pieces.js"></script>
+  <script src="js/sounds.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/magnus-brain.js"></script>
+  <script src="js/board.js"></script>
+  <script src="js/history.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+{
+  "name": "Train and Grow Chess",
+  "short_name": "Train & Grow",
+  "description": "Play against Magnus Carlsen Classical Bot and Stockfish 19 NNUE, then analyze every game with instant Game Review.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#262421",
+  "theme_color": "#262421",
+  "icons": [
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

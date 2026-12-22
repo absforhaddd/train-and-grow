@@ -1,0 +1,81 @@
+{
+  "version": "1.0.0",
+  "bots": [
+    {
+      "id": "magnus-carlsen",
+      "name": "Magnus Carlsen",
+      "title": "GM",
+      "subtitle": "5x Classical World Champion · Peak 2882",
+      "type": "legend",
+      "avatar": "bots/avatars/magnus.svg",
+      "badge": "Classical Book + Style AI",
+      "bookUrl": "bots/books/magnus-carlsen.json",
+      "defaultTier": "peak",
+      "tiers": [
+        {
+          "id": "peak",
+          "label": "Peak Magnus",
+          "elo": 2882,
+          "desc": "Full FIDE Classical book + ruthless Stockfish 19 squeeze",
+          "skillLevel": 20,
+          "movetimeMs": 650,
+          "endgameMovetimeMs": 950,
+          "maxCpDrop": 25,
+          "bookDepthLimit": 32
+        },
+        {
+          "id": "master",
+          "label": "Master Magnus",
+          "elo": 2000,
+          "desc": "Real Classical openings + strong positional pressure",
+          "skillLevel": 12,
+          "movetimeMs": 450,
+          "endgameMovetimeMs": 650,
+          "maxCpDrop": 65,
+          "bookDepthLimit": 20
+        },
+        {
+          "id": "club",
+          "label": "Club Magnus",
+          "elo": 1400,
+          "desc": "Plays Magnus openings with human-sized middlegame chances",
+          "skillLevel": 6,
+          "movetimeMs": 320,
+          "endgameMovetimeMs": 450,
+          "maxCpDrop": 130,
+          "bookDepthLimit": 14
+        },
+        {
+          "id": "train",
+          "label": "Training Magnus",
+          "elo": 800,
+          "desc": "Beginner-friendly Magnus openings so you can learn and grow",
+          "skillLevel": 1,
+          "movetimeMs": 220,
+          "endgameMovetimeMs": 300,
+          "maxCpDrop": 240,
+          "bookDepthLimit": 10
+        }
+      ],
+      "style": {
+        "avoidDrawBonusCp": 22,
+        "keepQueensBonusCp": 10,
+        "centerActivityBonusCp": 8,
+        "endgamePieceThreshold": 10,
+        "bookTemperature": 0.85
+      }
+    },
+    {
+      "id": "stockfish-19",
+      "name": "Stockfish 19",
+      "title": "AI",
+      "subtitle": "NNUE SFNNv16 · Adjustable Levels 0 to 20",
+      "type": "engine",
+      "avatar": "bots/avatars/stockfish.svg",
+      "badge": "Direct Engine",
+      "minLevel": 0,
+      "maxLevel": 20,
+      "defaultLevel": 10
+    }
+  ]
+}
