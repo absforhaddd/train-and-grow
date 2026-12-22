@@ -1,0 +1,25 @@
+name: Unzip Project
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract ZIP and push files
+        run: |
+          if [ -f "train-and-grow-chess.zip" ]; then
+            unzip -o train-and-grow-chess.zip
+            rm train-and-grow-chess.zip
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "Unzip Train and Grow chess app"
+            git push
+          fi
