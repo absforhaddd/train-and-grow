@@ -6,6 +6,7 @@
   <title>Chess - Become a Master by Reviewing (CBMR)</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="js/vendor/chess.js"></script>
+  <script src="js/sounds.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
@@ -421,6 +422,13 @@
     .border-t { border-top: 1px solid #3d3b37; }
     .border-y { border-top: 1px solid #3d3b37; border-bottom: 1px solid #3d3b37; }
 
+  
+    html { scroll-behavior: smooth; overscroll-behavior-y: contain; }
+    button, a { transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, opacity 0.18s ease; }
+    button:active:not(:disabled), a:active { transform: scale(0.95); }
+    .tg-home-btn { display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border-radius: 9px; background: #302e2b; border: 1px solid rgba(255,255,255,0.08); color: #f5f5f3; font-size: 12px; font-weight: 700; text-decoration: none; flex-shrink: 0; }
+    .tg-home-btn:hover { background: #3a3733; }
+
   </style>
 </head>
 <body>
@@ -470,7 +478,7 @@
       <!-- Top App Bar -->
       <header class="flex items-center justify-between px-4 py-3 bg-[#262522] border-b border-[#3d3b37]">
         <div class="flex items-center gap-2">
-          <a href="index.html" class="w-9 h-9 flex-shrink-0 rounded-lg flex items-center justify-center bg-[#302e2b] hover:bg-[#3e3c38] text-[#81b64c] border border-[#3d3b37]" title="Back to Train and Grow" aria-label="Back to Train and Grow">
+          <a href="index.html?from=review" class="w-9 h-9 flex-shrink-0 rounded-lg flex items-center justify-center bg-[#302e2b] hover:bg-[#3e3c38] text-[#81b64c] border border-[#3d3b37]" title="Back to Train and Grow" aria-label="Back to Train and Grow">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
           </a>
         <div class="flex items-center gap-2.5">
@@ -586,7 +594,7 @@
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
         </button>
         <h2 class="text-base font-extrabold text-white">Board Preview</h2>
-        <div class="w-9"></div>
+        <a href="index.html?from=review" class="tg-home-btn" title="Back to Train and Grow Home" aria-label="Home"><svg class="w-4 h-4 text-[#81b64c]" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg><span>Home</span></a>
       </header>
 
       <div class="flex-1 flex flex-col justify-between px-3.5 py-3">
@@ -655,7 +663,7 @@
           <span class="w-2.5 h-2.5 rounded-full bg-[#81b64c] animate-ping"></span>
           <h2 id="loading-title" class="text-sm font-extrabold text-white">Running Stockfish Review...</h2>
         </div>
-        <span id="loading-mode-pill" class="text-[11px] font-bold uppercase px-2 py-0.5 rounded bg-[#302e2b] text-[#95b776]">Deep</span>
+        <div class="flex items-center gap-2"><span id="loading-mode-pill" class="text-[11px] font-bold uppercase px-2 py-0.5 rounded bg-[#302e2b] text-[#95b776]">Deep</span><a href="index.html?from=review" class="tg-home-btn" title="Back to Train and Grow Home" aria-label="Home"><svg class="w-4 h-4 text-[#81b64c]" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg><span>Home</span></a></div>
       </header>
 
       <div class="flex-1 flex flex-col justify-between px-3.5 py-4">
@@ -704,9 +712,9 @@
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
         </button>
         <h2 class="text-lg font-extrabold text-white tracking-tight">Game Review</h2>
-        <button id="btn-summary-settings" type="button" onclick="toggleSettingsModal(true)" class="w-9 h-9 rounded-lg flex items-center justify-center text-[#c3c2be] hover:text-white hover:bg-[#302e2b]" title="Settings">
+        <div class="flex items-center gap-1.5"><a href="index.html?from=review" class="tg-home-btn" title="Back to Train and Grow Home" aria-label="Home"><svg class="w-4 h-4 text-[#81b64c]" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg><span>Home</span></a><button id="btn-summary-settings" type="button" onclick="toggleSettingsModal(true)" class="w-9 h-9 rounded-lg flex items-center justify-center text-[#c3c2be] hover:text-white hover:bg-[#302e2b]" title="Settings">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg>
-        </button>
+        </button></div>
       </header>
 
       <div class="px-4 pt-3 flex flex-col gap-4">
@@ -838,10 +846,10 @@
     <section id="view-board" class="hidden flex-col h-[100dvh] bg-[#1f1e1b] justify-between overflow-hidden">
       <!-- Top Header -->
       <header class="flex items-center justify-between px-3 py-2 bg-[#262522] border-b border-[#3d3b37] flex-shrink-0">
-        <button id="btn-top-report" type="button" onclick="returnToSummaryReport()" class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#302e2b] hover:bg-[#383633] text-xs font-bold text-white" title="Back to Review Report">
+        <div class="flex items-center gap-1.5"><a href="index.html?from=review" class="tg-home-btn" title="Back to Train and Grow Home" aria-label="Home"><svg class="w-4 h-4 text-[#81b64c]" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg><span>Home</span></a><button id="btn-top-report" type="button" onclick="returnToSummaryReport()" class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#302e2b] hover:bg-[#383633] text-xs font-bold text-white" title="Back to Review Report">
           <svg class="w-4 h-4 text-[#81b64c]" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-6m4 6V7m4 10v-3M5 21h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
           <span>Report</span>
-        </button>
+        </button></div>
 
         <h2 class="text-sm font-extrabold text-white">Game Review</h2>
 
@@ -1550,56 +1558,13 @@
 
     function playChessSound(kind) {
       if (appState.reviewUI.muted) return;
-      try {
-        if (!audioCtx) {
-          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-          if (!AudioContextClass) return;
-          audioCtx = new AudioContextClass();
-        }
-        if (audioCtx.state === "suspended") {
-          audioCtx.resume();
-        }
-        const now = audioCtx.currentTime;
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-
-        if (kind === "capture") {
-          osc.type = "triangle";
-          osc.frequency.setValueAtTime(195, now);
-          osc.frequency.exponentialRampToValueAtTime(75, now + 0.065);
-          gain.gain.setValueAtTime(0.16, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
-          osc.start(now);
-          osc.stop(now + 0.07);
-        } else if (kind === "check") {
-          osc.type = "sine";
-          osc.frequency.setValueAtTime(520, now);
-          osc.frequency.exponentialRampToValueAtTime(340, now + 0.11);
-          gain.gain.setValueAtTime(0.14, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-          osc.start(now);
-          osc.stop(now + 0.12);
-        } else if (kind === "end") {
-          osc.type = "sine";
-          osc.frequency.setValueAtTime(330, now);
-          osc.frequency.setValueAtTime(440, now + 0.08);
-          gain.gain.setValueAtTime(0.14, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-          osc.start(now);
-          osc.stop(now + 0.22);
-        } else {
-          osc.type = "sine";
-          osc.frequency.setValueAtTime(145, now);
-          osc.frequency.exponentialRampToValueAtTime(65, now + 0.05);
-          gain.gain.setValueAtTime(0.13, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
-          osc.start(now);
-          osc.stop(now + 0.055);
-        }
-      } catch (e) {
-        // Ignore audio errors if blocked before user gesture
+      if (window.ChessSounds) {
+        if (kind === "capture") return window.ChessSounds.play("capture");
+        if (kind === "check") return window.ChessSounds.play("check");
+        if (kind === "castle") return window.ChessSounds.play("castle");
+        if (kind === "promote") return window.ChessSounds.play("promote");
+        if (kind === "end") return window.ChessSounds.play("gameOver");
+        return window.ChessSounds.play("move");
       }
     }
 

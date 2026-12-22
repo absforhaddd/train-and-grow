@@ -1,7 +1,7 @@
 /**
- * Train and Grow - Main App Controller (Phase 8)
- * Connects Home, Bot Setup Modals, Play Screen, Move Strip, Post-Game Modal,
- * Match History, Sound Engine, Stockfish 19 Worker, and Plug-and-Play Legend Books.
+ * Train and Grow — Main App Controller
+ * Connects Minimal Home, Continue Match, Spring Modals, Zero-Scroll Play View,
+ * Move-1 Auto-Save History, Authentic Wooden Sounds, Stockfish 19 & Magnus Book.
  */
 (function () {
   'use strict';
@@ -21,7 +21,7 @@
     selectedSetupBot: null,
     selectedTierId: 'peak',
     selectedSfLevel: 10,
-    selectedColorPref: 'w', // 'w' | 'b' | 'random'
+    selectedColorPref: 'w',
     lastFinishedPgn: '',
     promoResolver: null
   };
@@ -29,7 +29,7 @@
   const $ = (id) => document.getElementById(id);
 
   // ===========================================================================
-  // Toast Helper
+  // Helpers
   // ===========================================================================
   let toastTimer = null;
   function showToast(msg, duration = 2200) {
@@ -47,17 +47,41 @@
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   // ===========================================================================
-  // View Navigation
+  // View Navigation (Smooth Spring Transitions + Smart Play Tab)
   // ===========================================================================
   function switchView(viewName) {
+    // Smart Play tab: resume active or saved unfinished match, or open quick setup
+    if (viewName === 'play' && (!state.board || !state.board.matchConfig)) {
+      const latest = window.MatchHistory.getLatestInProgress();
+      if (latest) {
+        resumeSavedMatch(latest);
+        return;
+      }
+      const firstBot = (state.botsConfig.bots || [])[0];
+      if (firstBot) {
+        openBotSetupModal(firstBot);
+        return;
+      }
+    }
+
     state.currentView = viewName;
+    document.body.classList.toggle('in-play-view', viewName === 'play');
+
     ['home', 'play', 'history'].forEach((v) => {
       const el = $(`view-${v}`);
-      if (el) el.classList.toggle('hidden', v !== viewName);
+      if (!el) return;
+      const isTarget = v === viewName;
+      el.classList.toggle('hidden', !isTarget);
+      if (isTarget) {
+        el.classList.remove('view-enter');
+        void el.offsetWidth;
+        el.classList.add('view-enter');
+      }
     });
 
     document.querySelectorAll('.nav-tab[data-nav]').forEach((btn) => {
@@ -66,12 +90,14 @@
 
     if (viewName === 'home') {
       renderHomeStats();
+      renderContinueBanner();
     } else if (viewName === 'history') {
       renderHistory();
     } else if (viewName === 'play' && state.board) {
       state.board.render();
     }
-    window.scrollTo({ top: 0, behavior: 'instant' });
+
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   // ===========================================================================
@@ -85,7 +111,7 @@
       });
     }
     if (!state.engine.ready) {
-      setStatusPill('Loading Stockfish 19...', true, false);
+      setStatusPill('Loading engine...', true, false);
       await state.engine.init();
     }
     return state.engine;
@@ -95,7 +121,7 @@
     if (state.loadedBooks.has(botCfg.id)) {
       return state.loadedBooks.get(botCfg.id);
     }
-    setStatusPill('Loading opening book...', true, false);
+    setStatusPill('Loading book...', true, false);
     const resp = await fetch(botCfg.bookUrl);
     if (!resp.ok) throw new Error(`Could not load book: ${botCfg.bookUrl}`);
     const bookData = await resp.json();
@@ -104,8 +130,30 @@
     return brain;
   }
 
+  function ensureBoardInstance(engine, legendBrain) {
+    if (!state.board) {
+      state.board = new window.ChessBoardController({
+        boardEl: $('chessboard-grid'),
+        arrowsSvgEl: $('board-arrows-svg'),
+        Chess: window.Chess,
+        pieces: window.TG_PIECES,
+        sound: state.sound,
+        engine,
+        legendBrain,
+        onStateChange: handleBoardStateChange,
+        onGameOver: handleGameOver,
+        onPromotionNeeded: openPromotionModal,
+        onToast: showToast
+      });
+    } else {
+      state.board.engine = engine;
+      state.board.legendBrain = legendBrain;
+    }
+    return state.board;
+  }
+
   // ===========================================================================
-  // Home Screen & Bot Registry Rendering (Extensible /bots/bots.json)
+  // Home Screen: Opponents, Stats & Continue Match Banner
   // ===========================================================================
   async function loadBotsRegistry() {
     try {
@@ -127,6 +175,10 @@
 
     for (const bot of bots) {
       const isLegend = bot.type === 'legend';
+      const conciseSub = isLegend
+        ? 'FIDE Classical repertoire · 800 to 2882'
+        : 'Adjustable engine · Levels 0 to 20';
+
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `bot-card ${isLegend ? 'bot-card-featured' : ''}`;
@@ -137,16 +189,18 @@
         <div class="bot-card-body">
           <div class="bot-card-title">
             <span>${escapeHtml(bot.name)}</span>
-            <span class="pill ${isLegend ? 'pill-gold' : 'pill-cyan'}">${escapeHtml(bot.title || 'BOT')}</span>
+            <span class="pill ${isLegend ? 'pill-gold' : 'pill-cyan'}">${escapeHtml(bot.title || 'AI')}</span>
           </div>
-          <div class="bot-card-sub">${escapeHtml(bot.subtitle || '')}</div>
-          <span class="pill ${isLegend ? 'pill-green' : 'pill-muted'}">${escapeHtml(bot.badge || 'Play')}</span>
+          <div class="bot-card-sub">${escapeHtml(conciseSub)}</div>
         </div>
-        <svg class="bot-card-arrow" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+        <svg class="bot-card-arrow" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
         </svg>
       `;
-      btn.addEventListener('click', () => openBotSetupModal(bot));
+      btn.addEventListener('click', () => {
+        state.sound.play('click');
+        openBotSetupModal(bot);
+      });
       grid.appendChild(btn);
     }
   }
@@ -161,8 +215,23 @@
     if (drawsEl) drawsEl.textContent = String(s.draws);
   }
 
+  function renderContinueBanner() {
+    const card = $('continue-match-card');
+    if (!card) return;
+    const latest = window.MatchHistory.getLatestInProgress();
+    if (!latest) {
+      card.classList.add('hidden');
+      return;
+    }
+    const colorText = latest.playerColor === 'w' ? 'White' : 'Black';
+    const fullMoves = Math.max(1, Math.ceil((latest.moveCount || 1) / 2));
+    $('continue-match-title').textContent = `vs ${latest.botName}${latest.botRating ? ` (${latest.botRating})` : ''}`;
+    $('continue-match-meta').textContent = `${colorText} · ${fullMoves} ${fullMoves === 1 ? 'move' : 'moves'} · ${window.MatchHistory.formatDate(latest.updatedAt || latest.date)}`;
+    card.classList.remove('hidden');
+  }
+
   // ===========================================================================
-  // Bot Setup Modals (Legend Tiers & Stockfish Levels 0-20)
+  // Bot Setup Modals
   // ===========================================================================
   function openBotSetupModal(bot) {
     state.selectedSetupBot = bot;
@@ -172,7 +241,7 @@
       state.selectedTierId = bot.defaultTier || (bot.tiers && bot.tiers[0] ? bot.tiers[0].id : 'peak');
       $('legend-modal-avatar').src = bot.avatar;
       $('legend-modal-title').textContent = bot.name;
-      $('legend-modal-sub').textContent = bot.subtitle || 'Choose strength and color';
+      $('legend-modal-sub').textContent = 'Choose strength and side';
       renderLegendTiers(bot);
       syncColorButtons('legend-color-picker', state.selectedColorPref);
       openModal('modal-legend-setup');
@@ -205,6 +274,7 @@
         <div class="tier-elo">${escapeHtml(tier.elo)}</div>
       `;
       item.addEventListener('click', () => {
+        state.sound.play('click');
         state.selectedTierId = tier.id;
         renderLegendTiers(bot);
       });
@@ -231,28 +301,69 @@
     return pref === 'b' ? 'b' : 'w';
   }
 
+  /**
+   * Synchronously primes the Play screen header BEFORE switching views so
+   * stale opponent names/avatars NEVER flash during engine loading.
+   */
+  function primePlayHeader({ botName, botRating, botAvatar, playerColor }) {
+    $('opp-avatar').src = botAvatar || 'bots/avatars/magnus.svg';
+    $('opp-name').textContent = botName || 'Opponent';
+    $('opp-rating').textContent = botRating ? `(${botRating})` : '';
+    $('opp-captured').innerHTML = '';
+    $('player-captured').innerHTML = '';
+    $('player-color-badge').textContent = playerColor === 'b' ? 'Black' : 'White';
+    $('book-info-bar')?.classList.add('hidden');
+    $('inspect-banner')?.classList.add('hidden');
+    $('live-action-bar')?.classList.remove('hidden');
+    $('post-game-action-bar')?.classList.add('hidden');
+  }
+
   // ===========================================================================
-  // Starting a Match
+  // Starting & Resuming Matches
   // ===========================================================================
   async function launchMatchFromSetup() {
     const bot = state.selectedSetupBot;
     if (!bot) return;
 
     closeAllModals();
-    switchView('play');
     state.sound.unlock();
 
     const playerColor = resolvePlayerColor(state.selectedColorPref);
-    let matchCfg;
+    const matchId = window.MatchHistory.generateId();
+    const isLegend = bot.type === 'legend';
+
+    // Build initial display metadata synchronously so there is ZERO stale flash
+    let previewName = bot.name;
+    let previewRating = '';
+    if (isLegend) {
+      const tierMeta = (bot.tiers || []).find((t) => t.id === state.selectedTierId) || (bot.tiers || [])[0];
+      if (tierMeta) {
+        previewName = tierMeta.id === 'peak' ? bot.name : tierMeta.label;
+        previewRating = String(tierMeta.elo);
+      }
+    } else {
+      previewName = `${bot.name} (Lvl ${state.selectedSfLevel})`;
+      previewRating = `~${SF_EST_ELO[state.selectedSfLevel]}`;
+    }
+
+    primePlayHeader({
+      botName: previewName,
+      botRating: previewRating,
+      botAvatar: bot.avatar,
+      playerColor
+    });
+    switchView('play');
 
     try {
       const engine = await ensureEngine();
       let legendBrain = null;
+      let matchCfg;
 
-      if (bot.type === 'legend') {
+      if (isLegend) {
         legendBrain = await ensureLegendBrain(bot);
         const tier = legendBrain.getTier(state.selectedTierId);
         matchCfg = {
+          matchId,
           mode: 'magnus',
           botId: bot.id,
           botName: tier.id === 'peak' ? bot.name : tier.label,
@@ -264,6 +375,7 @@
       } else {
         const lvl = state.selectedSfLevel;
         matchCfg = {
+          matchId,
           mode: 'stockfish',
           botId: bot.id,
           botName: `${bot.name} (Lvl ${lvl})`,
@@ -274,26 +386,8 @@
         };
       }
 
-      if (!state.board) {
-        state.board = new window.ChessBoardController({
-          boardEl: $('chessboard-grid'),
-          arrowsSvgEl: $('board-arrows-svg'),
-          Chess: window.Chess,
-          pieces: window.TG_PIECES,
-          sound: state.sound,
-          engine,
-          legendBrain,
-          onStateChange: handleBoardStateChange,
-          onGameOver: handleGameOver,
-          onPromotionNeeded: openPromotionModal,
-          onToast: showToast
-        });
-      } else {
-        state.board.engine = engine;
-        state.board.legendBrain = legendBrain;
-      }
-
-      state.board.startMatch(matchCfg);
+      const board = ensureBoardInstance(engine, legendBrain);
+      board.startMatch(matchCfg);
     } catch (err) {
       console.error('Could not start match:', err);
       showToast('Failed to load engine. Please retry.');
@@ -301,8 +395,55 @@
     }
   }
 
+  async function resumeSavedMatch(record) {
+    if (!record) return;
+    closeAllModals();
+    state.sound.unlock();
+
+    const bots = state.botsConfig.bots || [];
+    const bot = bots.find((b) => b.id === record.botId) || bots[0];
+    const isLegend = bot ? bot.type === 'legend' : record.botId === 'magnus-carlsen';
+    const avatar = bot ? bot.avatar : (isLegend ? 'bots/avatars/magnus.svg' : 'bots/avatars/stockfish.svg');
+
+    primePlayHeader({
+      botName: record.botName,
+      botRating: record.botRating,
+      botAvatar: avatar,
+      playerColor: record.playerColor || 'w'
+    });
+    switchView('play');
+
+    try {
+      const engine = await ensureEngine();
+      let legendBrain = null;
+      if (isLegend && bot) {
+        legendBrain = await ensureLegendBrain(bot);
+      }
+
+      const matchCfg = {
+        matchId: record.id,
+        mode: isLegend ? 'magnus' : 'stockfish',
+        botId: record.botId,
+        botName: record.botName,
+        botRating: record.botRating || '',
+        botAvatar: avatar,
+        tierId: record.tierId || 'peak',
+        stockfishLevel: record.skillLevel != null ? record.skillLevel : 10,
+        playerColor: record.playerColor || 'w'
+      };
+
+      const board = ensureBoardInstance(engine, legendBrain);
+      board.resumeMatch(matchCfg, record.pgn);
+      showToast('Match resumed');
+    } catch (err) {
+      console.error('Could not resume match:', err);
+      showToast('Failed to resume match');
+      switchView('home');
+    }
+  }
+
   // ===========================================================================
-  // Live Play Screen State Sync
+  // Live Play Screen State Sync + Move-1 Auto-Save
   // ===========================================================================
   function setStatusPill(text, isThinking, isBook) {
     const pill = $('bot-status-pill');
@@ -324,6 +465,26 @@
     $('player-name').textContent = 'You';
     $('player-color-badge').textContent = st.playerColor === 'w' ? 'White' : 'Black';
 
+    // Auto-save live match to History from Move 1 onward!
+    if (!st.gameEnded && st.totalPlies >= 1 && state.board && cfg.matchId) {
+      window.MatchHistory.upsertMatch({
+        id: cfg.matchId,
+        status: 'in_progress',
+        botId: cfg.botId,
+        botName: cfg.botName,
+        botRating: cfg.botRating,
+        tierId: cfg.tierId || null,
+        skillLevel: cfg.stockfishLevel != null ? cfg.stockfishLevel : null,
+        playerColor: st.playerColor,
+        result: '*',
+        outcome: 'in_progress',
+        reason: 'In Progress',
+        moveCount: st.totalPlies,
+        pgn: state.board.exportPgn(),
+        fen: state.board.chess.fen()
+      });
+    }
+
     // Captured pieces & Material Advantage
     const mat = st.material;
     const playerIsWhite = st.playerColor === 'w';
@@ -339,40 +500,43 @@
     if (st.gameEnded) {
       setStatusPill(st.gameResult ? st.gameResult.reason : 'Game Over', false, false);
     } else if (st.isHintThinking) {
-      setStatusPill('Finding Hint...', true, false);
+      setStatusPill('Hint...', true, false);
     } else if (st.isBotThinking) {
       setStatusPill('Thinking...', true, false);
     } else if (st.latestBotMove && st.latestBotMove.source === 'book' && st.isViewingLive) {
       setStatusPill('Classical Book', false, true);
     } else if (st.latestBotMove && st.latestBotMove.phase === 'endgame') {
-      setStatusPill('Endgame Grinder', false, false);
+      setStatusPill('Endgame', false, false);
     } else if (st.turn === st.playerColor) {
       setStatusPill('Your turn', false, false);
     } else {
       setStatusPill('Waiting...', false, false);
     }
 
-    // Magnus Classical Book citation banner
+    // Compact Book Pill (inside Player Bar — never pushes board down!)
     const bookBar = $('book-info-bar');
-    if (st.isViewingLive && st.latestBotMove && st.latestBotMove.source === 'book' && st.latestBotMove.bookInfo) {
-      const bi = st.latestBotMove.bookInfo;
-      const refText = bi.ref ? ` · ${bi.ref}` : '';
-      bookBar.innerHTML = `<span><b>Book:</b> ${escapeHtml(st.latestBotMove.san)} (${bi.count} games, ${bi.scorePct}%${escapeHtml(refText)})</span>`;
-      bookBar.classList.remove('hidden');
-    } else {
-      bookBar.classList.add('hidden');
+    if (bookBar) {
+      if (st.isViewingLive && st.latestBotMove && st.latestBotMove.source === 'book' && st.latestBotMove.bookInfo) {
+        const bi = st.latestBotMove.bookInfo;
+        bookBar.textContent = `Book: ${st.latestBotMove.san} (${bi.count})`;
+        bookBar.classList.remove('hidden');
+      } else {
+        bookBar.classList.add('hidden');
+      }
     }
 
-    // Visual-only past move inspection banner
+    // Floating Visual-Only Past Move Pill (Inside board-stage — zero layout jump!)
     const inspectBanner = $('inspect-banner');
-    if (!st.isViewingLive) {
-      $('inspect-text').textContent = `Viewing Move ${Math.ceil(st.viewPly / 2)} (Visual Only)`;
-      inspectBanner.classList.remove('hidden');
-    } else {
-      inspectBanner.classList.add('hidden');
+    if (inspectBanner) {
+      if (!st.isViewingLive) {
+        $('inspect-text').textContent = `Move ${Math.ceil(st.viewPly / 2)} (Preview)`;
+        inspectBanner.classList.remove('hidden');
+      } else {
+        inspectBanner.classList.add('hidden');
+      }
     }
 
-    // Horizontal Move Strip & < > Arrow Buttons
+    // Horizontal Move Strip & < > Arrows
     const btnBack = $('btn-step-back');
     const btnFwd = $('btn-step-fwd');
     if (btnBack) btnBack.disabled = st.viewPly <= 0;
@@ -405,7 +569,10 @@
       }
     }
 
-    // Action Bar Enable/Disable
+    // Swap live action bar <-> post-game action bar cleanly
+    $('live-action-bar')?.classList.toggle('hidden', !!st.gameEnded);
+    $('post-game-action-bar')?.classList.toggle('hidden', !st.gameEnded);
+
     const minPlies = st.playerColor === 'b' ? 1 : 0;
     $('btn-undo').disabled = st.gameEnded || st.totalPlies <= minPlies;
     $('btn-hint').disabled = st.gameEnded || st.isBotThinking || st.isHintThinking || st.turn !== st.playerColor;
@@ -414,23 +581,31 @@
   }
 
   // ===========================================================================
-  // Game Over & Automatic Match History Save
+  // Game Over & Final Match Upsert
   // ===========================================================================
   function handleGameOver(result, cfg) {
     state.lastFinishedPgn = result.pgn || '';
+    const resTag = result.winner === 'white' ? '1-0' : (result.winner === 'black' ? '0-1' : '1/2-1/2');
 
-    const savedRec = window.MatchHistory.saveMatch({
+    const savedRec = window.MatchHistory.upsertMatch({
+      id: cfg.matchId || window.MatchHistory.generateId(),
+      status: 'completed',
       botId: cfg.botId,
       botName: cfg.botName,
       botRating: cfg.botRating,
-      botMode: cfg.mode,
+      tierId: cfg.tierId || null,
+      skillLevel: cfg.stockfishLevel != null ? cfg.stockfishLevel : null,
       playerColor: cfg.playerColor,
+      result: resTag,
       outcome: result.outcome,
       reason: result.reason,
-      plies: result.plies,
-      pgn: result.pgn
+      moveCount: result.plies,
+      pgn: result.pgn,
+      fen: state.board ? state.board.chess.fen() : ''
     });
+
     renderHomeStats();
+    renderContinueBanner();
 
     const headlineEl = $('result-headline');
     if (result.outcome === 'win') {
@@ -438,7 +613,7 @@
       headlineEl.style.color = '#a5df69';
     } else if (result.outcome === 'loss') {
       headlineEl.textContent = `${cfg.botName} Won`;
-      headlineEl.style.color = '#f4f4f2';
+      headlineEl.style.color = '#f5f5f3';
     } else {
       headlineEl.textContent = 'Game Drawn';
       headlineEl.style.color = '#f5b83d';
@@ -448,7 +623,7 @@
   }
 
   // ===========================================================================
-  // Promotion Modal (Promise-based)
+  // Promotion Modal
   // ===========================================================================
   function openPromotionModal(color) {
     return new Promise((resolve) => {
@@ -474,7 +649,7 @@
   }
 
   // ===========================================================================
-  // History Screen Rendering
+  // History Screen Rendering (Completed + In Progress with Continue Button)
   // ===========================================================================
   function renderHistory() {
     const list = $('history-list');
@@ -486,8 +661,8 @@
     if (items.length === 0) {
       list.innerHTML = `
         <div class="empty-state">
-          <div style="font-size:16px;font-weight:800;color:#fff;margin-bottom:4px;">No matches saved yet</div>
-          <div style="font-size:13px;">Play a game against Magnus Carlsen or Stockfish 19 and your official PGN will appear here automatically.</div>
+          <div style="font-size:15.5px;font-weight:800;color:#fff;margin-bottom:4px;">No matches yet</div>
+          <div style="font-size:13px;">Matches save automatically from Move 1 so you can always continue or review.</div>
         </div>
       `;
       return;
@@ -495,28 +670,40 @@
 
     list.innerHTML = '';
     for (const g of items) {
-      const pillClass = g.outcome === 'win' ? 'pill-green' : (g.outcome === 'loss' ? 'pill-danger' : 'pill-gold');
-      const pillLabel = g.outcome === 'win' ? 'WIN' : (g.outcome === 'loss' ? 'LOSS' : 'DRAW');
+      const isInProgress = g.status === 'in_progress';
+      const pillClass = isInProgress
+        ? 'pill-green'
+        : (g.outcome === 'win' ? 'pill-green' : (g.outcome === 'loss' ? 'pill-danger' : 'pill-gold'));
+      const pillLabel = isInProgress
+        ? 'IN PROGRESS'
+        : (g.outcome === 'win' ? 'WIN' : (g.outcome === 'loss' ? 'LOSS' : 'DRAW'));
       const colorText = g.playerColor === 'w' ? 'White' : 'Black';
+      const plies = g.moveCount != null ? g.moveCount : (g.plies || 0);
+      const movesCount = Math.max(1, Math.ceil(plies / 2));
 
       const card = document.createElement('div');
-      card.className = 'history-card';
+      card.className = `history-card ${isInProgress ? 'in-progress' : ''}`;
       card.innerHTML = `
         <div class="history-top">
           <div>
-            <div style="font-size:15px;font-weight:800;">vs ${escapeHtml(g.botName)} <span style="color:var(--text-secondary);font-size:12.5px;">(${escapeHtml(g.botRating)})</span></div>
-            <div class="history-meta">${escapeHtml(colorText)} · ${Math.ceil(g.plies / 2)} moves · ${escapeHtml(g.reason)} · ${escapeHtml(window.MatchHistory.formatDate(g.timestamp))}</div>
+            <div style="font-size:15px;font-weight:800;">vs ${escapeHtml(g.botName)} <span style="color:var(--text-secondary);font-size:12.5px;">${g.botRating ? `(${escapeHtml(g.botRating)})` : ''}</span></div>
+            <div class="history-meta">${escapeHtml(colorText)} · ${movesCount} ${movesCount === 1 ? 'move' : 'moves'} · ${escapeHtml(g.reason)} · ${escapeHtml(window.MatchHistory.formatDate(g.updatedAt || g.date || g.timestamp))}</div>
           </div>
           <span class="pill ${pillClass}">${pillLabel}</span>
         </div>
         <div class="history-actions">
-          <button type="button" class="hist-btn hist-btn-primary" data-act="review">Review</button>
+          ${isInProgress ? `<button type="button" class="hist-btn hist-btn-primary" data-act="continue">Continue</button>` : ''}
+          <button type="button" class="hist-btn ${isInProgress ? '' : 'hist-btn-primary'}" data-act="review">Review</button>
           <button type="button" class="hist-btn" data-act="copy">Copy PGN</button>
           <button type="button" class="hist-btn" data-act="download">.pgn</button>
           <button type="button" class="hist-btn hist-btn-danger" data-act="delete" aria-label="Delete match">Del</button>
         </div>
       `;
 
+      const contBtn = card.querySelector('[data-act="continue"]');
+      if (contBtn) {
+        contBtn.addEventListener('click', () => resumeSavedMatch(g));
+      }
       card.querySelector('[data-act="review"]').addEventListener('click', () => openInGameReview(g.pgn));
       card.querySelector('[data-act="copy"]').addEventListener('click', () => copyText(g.pgn, 'PGN copied!'));
       card.querySelector('[data-act="download"]').addEventListener('click', () => {
@@ -527,6 +714,7 @@
         window.MatchHistory.deleteMatch(g.id);
         renderHistory();
         renderHomeStats();
+        renderContinueBanner();
         showToast('Match deleted');
       });
       list.appendChild(card);
@@ -542,35 +730,32 @@
 
   async function copyText(text, successMsg) {
     if (!text) return showToast('Nothing to copy yet');
-    try {
-      await navigator.clipboard.writeText(text);
-      showToast(successMsg || 'Copied!');
-    } catch (_) {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-      showToast(successMsg || 'Copied!');
-    }
+    const ok = await window.MatchHistory.copyPgn(text);
+    showToast(ok ? (successMsg || 'Copied!') : 'Could not copy');
   }
 
   // ===========================================================================
-  // Modal Helpers
+  // Spring Modal Helpers
   // ===========================================================================
   function openModal(id) {
     const el = $(id);
-    if (el) el.classList.remove('hidden');
+    if (!el) return;
+    el.setAttribute('aria-hidden', 'false');
+    el.classList.add('open');
   }
 
   function closeModal(id) {
     const el = $(id);
-    if (el) el.classList.add('hidden');
+    if (!el) return;
+    el.classList.remove('open');
+    el.setAttribute('aria-hidden', 'true');
   }
 
   function closeAllModals() {
-    document.querySelectorAll('.modal-backdrop').forEach((m) => m.classList.add('hidden'));
+    document.querySelectorAll('.modal-backdrop').forEach((m) => {
+      m.classList.remove('open');
+      m.setAttribute('aria-hidden', 'true');
+    });
     if (state.promoResolver) {
       const r = state.promoResolver;
       state.promoResolver = null;
@@ -585,7 +770,7 @@
     const topIcon = $('btn-sound-toggle');
     if (topIcon) {
       topIcon.title = muted ? 'Unmute sounds' : 'Mute sounds';
-      topIcon.style.opacity = muted ? '0.5' : '1';
+      topIcon.style.opacity = muted ? '0.48' : '1';
     }
   }
 
@@ -593,19 +778,29 @@
   // Event Wiring
   // ===========================================================================
   function wireEvents() {
-    // Bottom / Sidebar Navigation
     document.querySelectorAll('.nav-tab[data-nav]').forEach((btn) => {
-      btn.addEventListener('click', () => switchView(btn.dataset.nav));
+      btn.addEventListener('click', () => {
+        state.sound.play('click');
+        switchView(btn.dataset.nav);
+      });
     });
 
-    // Quick link to Review tab
+    $('btn-home-history')?.addEventListener('click', () => {
+      state.sound.play('click');
+      switchView('history');
+    });
+
+    $('btn-continue-match')?.addEventListener('click', () => {
+      const latest = window.MatchHistory.getLatestInProgress();
+      if (latest) resumeSavedMatch(latest);
+    });
+
     document.querySelectorAll('[data-open-review]').forEach((el) => {
       el.addEventListener('click', () => {
         window.location.href = 'review.html';
       });
     });
 
-    // Modal close buttons & backdrop tap
     document.querySelectorAll('[data-close-modal]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.dataset.closeModal;
@@ -617,6 +812,7 @@
         }
       });
     });
+
     document.querySelectorAll('.modal-backdrop').forEach((bd) => {
       bd.addEventListener('click', (e) => {
         if (e.target === bd && bd.id !== 'modal-promotion') {
@@ -625,31 +821,26 @@
       });
     });
 
-    // Color pickers
     ['legend-color-picker', 'sf-color-picker'].forEach((id) => {
       const box = $(id);
       if (!box) return;
       box.querySelectorAll('.color-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
+          state.sound.play('click');
           state.selectedColorPref = btn.dataset.color;
           syncColorButtons(id, state.selectedColorPref);
         });
       });
     });
 
-    // Stockfish Level Slider
     $('sf-level-slider')?.addEventListener('input', (e) => updateSfLevelLabel(e.target.value));
-
-    // Start Match Buttons
     $('btn-start-legend')?.addEventListener('click', launchMatchFromSetup);
     $('btn-start-sf')?.addEventListener('click', launchMatchFromSetup);
 
-    // Move Navigation (< > + Return to Live)
     $('btn-step-back')?.addEventListener('click', () => state.board?.stepBackward());
     $('btn-step-fwd')?.addEventListener('click', () => state.board?.stepForward());
     $('btn-return-live')?.addEventListener('click', () => state.board?.jumpToLive());
 
-    // 4-Button Action Bar
     $('btn-options')?.addEventListener('click', () => {
       updateSoundButtonIcon();
       openModal('modal-options');
@@ -663,6 +854,29 @@
     });
     $('btn-hint')?.addEventListener('click', () => state.board?.requestHint());
     $('btn-undo')?.addEventListener('click', () => state.board?.undoLastTurn());
+
+    // Post-game inline bar buttons
+    const triggerRematch = () => {
+      closeModal('modal-game-over');
+      if (state.board && state.board.matchConfig) {
+        const nextCfg = Object.assign({}, state.board.matchConfig);
+        nextCfg.matchId = window.MatchHistory.generateId();
+        nextCfg.playerColor = nextCfg.playerColor === 'w' ? 'b' : 'w';
+        primePlayHeader(nextCfg);
+        state.board.startMatch(nextCfg);
+      }
+    };
+    const triggerReview = () => {
+      if (state.board && state.board.moveLog.length === 0) {
+        showToast('Play at least 1 move to review');
+        return;
+      }
+      openInGameReview(state.lastFinishedPgn || (state.board ? state.board.exportPgn() : ''));
+    };
+
+    $('btn-bar-review')?.addEventListener('click', triggerReview);
+    $('btn-bar-rematch')?.addEventListener('click', triggerRematch);
+    $('btn-bar-newbot')?.addEventListener('click', () => switchView('home'));
 
     // Options Modal Controls
     $('opt-flip-board')?.addEventListener('click', () => {
@@ -680,11 +894,13 @@
     });
     $('opt-new-match')?.addEventListener('click', () => {
       closeModal('modal-options');
-      if (state.board) state.board.abortMatch();
+      if (state.engine) state.engine.cancelSearch();
+      if (state.board && state.board.moveLog.length > 0 && !state.board.gameEnded) {
+        showToast('Match saved — continue anytime');
+      }
       switchView('home');
     });
 
-    // Topbar Sound & Home Back
     $('btn-sound-toggle')?.addEventListener('click', () => {
       state.sound.toggleMute();
       updateSoundButtonIcon();
@@ -692,22 +908,8 @@
     });
     $('btn-play-back')?.addEventListener('click', () => switchView('home'));
 
-    // Post-Game Modal Buttons
-    $('btn-result-review')?.addEventListener('click', () => {
-      if (state.board && state.board.moveLog.length === 0) {
-        showToast('Play at least 1 move to review');
-        return;
-      }
-      openInGameReview(state.lastFinishedPgn);
-    });
-    $('btn-result-rematch')?.addEventListener('click', () => {
-      closeModal('modal-game-over');
-      if (state.board && state.board.matchConfig) {
-        const nextCfg = Object.assign({}, state.board.matchConfig);
-        nextCfg.playerColor = nextCfg.playerColor === 'w' ? 'b' : 'w'; // friendly alternating colors
-        state.board.startMatch(nextCfg);
-      }
-    });
+    $('btn-result-review')?.addEventListener('click', triggerReview);
+    $('btn-result-rematch')?.addEventListener('click', triggerRematch);
     $('btn-result-newbot')?.addEventListener('click', () => {
       closeModal('modal-game-over');
       switchView('home');
@@ -716,23 +918,22 @@
       copyText(state.lastFinishedPgn, 'PGN copied!');
     });
 
-    // History Clear All
     $('btn-clear-history')?.addEventListener('click', () => {
       if (window.confirm('Delete all saved matches from this device?')) {
         window.MatchHistory.clearAll();
         renderHistory();
         renderHomeStats();
+        renderContinueBanner();
         showToast('History cleared');
       }
     });
 
-    // Quick Play Magnus CTA on Home Hero Banner
     $('btn-hero-play')?.addEventListener('click', () => {
-      const magnus = (state.botsConfig.bots || []).find((b) => b.id === 'magnus-carlsen');
+      state.sound.play('click');
+      const magnus = (state.botsConfig.bots || []).find((b) => b.id === 'magnus-carlsen') || (state.botsConfig.bots || [])[0];
       if (magnus) openBotSetupModal(magnus);
     });
 
-    // Desktop Keyboard Shortcuts
     window.addEventListener('keydown', (e) => {
       if (state.currentView !== 'play' || !state.board) return;
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
@@ -745,22 +946,31 @@
   }
 
   // ===========================================================================
-  // Boot Sequence & Splash Dismiss
+  // Boot Sequence & Smart Splash Dismiss (Skips on back-nav from Review!)
   // ===========================================================================
   async function boot() {
     wireEvents();
     updateSoundButtonIcon();
     renderHomeStats();
+    renderContinueBanner();
     await loadBotsRegistry();
 
-    // Smooth splash reveal (short enough to feel instant, long enough to enjoy the logo!)
-    setTimeout(() => {
-      const splash = $('splash-screen');
-      if (splash) {
-        splash.classList.add('fade-out');
-        setTimeout(() => splash.classList.add('hidden'), 500);
+    const splash = $('splash-screen');
+    const skipSplash =
+      sessionStorage.getItem('tg_splash_seen') === '1' ||
+      window.location.search.includes('from=review');
+
+    if (splash) {
+      if (skipSplash) {
+        splash.classList.add('hidden');
+      } else {
+        sessionStorage.setItem('tg_splash_seen', '1');
+        setTimeout(() => {
+          splash.classList.add('fade-out');
+          setTimeout(() => splash.classList.add('hidden'), 460);
+        }, 850);
       }
-    }, 950);
+    }
   }
 
   if (document.readyState === 'loading') {

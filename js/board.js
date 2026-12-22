@@ -54,6 +54,7 @@
 
       // Drag state
       this._dragState = null;
+      this._activeGlides = [];
       this._boundPointerMove = (e) => this._onPointerMove(e);
       this._boundPointerUp = (e) => this._onPointerUp(e);
     }
@@ -73,7 +74,8 @@
         botAvatar: 'bots/avatars/magnus.svg',
         tierId: 'peak',
         stockfishLevel: 10,
-        playerColor: 'w'
+        playerColor: 'w',
+        matchId: null
       }, config || {});
 
       this.playerColor = this.matchConfig.playerColor === 'b' ? 'b' : 'w';
@@ -91,12 +93,81 @@
       this.gameEnded = false;
       this.gameResult = null;
 
+      this._clearGlides();
       if (this.sound) this.sound.play('gameStart');
       this.render();
       this._emitState();
 
       // If player chose Black, bot plays Move 1 immediately!
       if (this.playerColor === 'b') {
+        this._triggerBotTurn();
+      }
+    }
+
+
+    /**
+     * Resumes a previously saved in-progress match from its official PGN.
+     */
+    resumeMatch(config, pgn) {
+      this._matchToken++;
+      if (this.engine) this.engine.cancelSearch();
+      this._clearGlides();
+
+      this.matchConfig = Object.assign({
+        mode: 'magnus',
+        botId: 'magnus-carlsen',
+        botName: 'Magnus Carlsen',
+        botRating: '2882',
+        botAvatar: 'bots/avatars/magnus.svg',
+        tierId: 'peak',
+        stockfishLevel: 10,
+        playerColor: 'w',
+        matchId: null
+      }, config || {});
+
+      this.playerColor = this.matchConfig.playerColor === 'b' ? 'b' : 'w';
+      this.orientation = this.playerColor;
+
+      const loader = new this.Chess();
+      if (pgn && pgn.trim()) {
+        loader.load_pgn(pgn);
+      }
+      const verboseMoves = loader.history({ verbose: true });
+
+      this.chess = new this.Chess();
+      this.fenSnapshots = [this.chess.fen()];
+      this.moveLog = [];
+      for (const vm of verboseMoves) {
+        const applied = this.chess.move({ from: vm.from, to: vm.to, promotion: vm.promotion });
+        if (!applied) break;
+        this.moveLog.push({
+          san: applied.san,
+          from: applied.from,
+          to: applied.to,
+          color: applied.color,
+          flags: applied.flags,
+          captured: applied.captured || null,
+          promotion: applied.promotion || null,
+          source: applied.color === this.playerColor ? 'player' : 'bot',
+          phase: '',
+          bookInfo: null
+        });
+        this.fenSnapshots.push(this.chess.fen());
+      }
+
+      this.viewPly = this.moveLog.length;
+      this.selectedSq = null;
+      this.legalTargets = [];
+      this.hintMove = null;
+      this.isBotThinking = false;
+      this.isHintThinking = false;
+      this.gameEnded = false;
+      this.gameResult = null;
+
+      this.render();
+      this._emitState();
+
+      if (!this._checkGameOver() && this.chess.turn() !== this.playerColor) {
         this._triggerBotTurn();
       }
     }
@@ -357,7 +428,7 @@
     /**
      * Attempts a human player move from -> to (handles promotion picker automatically).
      */
-    async tryPlayerMove(from, to) {
+    async tryPlayerMove(from, to, viaDrag = false) {
       if (this.gameEnded || this.isBotThinking) return false;
       if (!this.isViewingLive()) {
         this.jumpToLive();
@@ -384,7 +455,7 @@
         }
       }
 
-      return this._commitMove({ from, to, promotion }, { source: 'player', phase: 'player', bookInfo: null });
+      return this._commitMove({ from, to, promotion }, { source: 'player', phase: 'player', bookInfo: null, animate: !viaDrag });
     }
 
     _commitMove(moveObj, meta = {}) {
@@ -413,8 +484,14 @@
       this.legalTargets = [];
       this.hintMove = null;
 
-      this._playMoveSound(mv);
+      const shouldAnimate = meta.animate !== false && (wasLive || meta.source === 'player');
       this.render();
+      if (shouldAnimate) {
+        this._animateMoveGlide(mv);
+        setTimeout(() => this._playMoveSound(mv), 115);
+      } else {
+        this._playMoveSound(mv);
+      }
       this._emitState();
 
       if (this._checkGameOver()) {
@@ -510,8 +587,10 @@
         }
 
         const elapsed = Date.now() - startTime;
-        if (elapsed < 220) {
-          await new Promise((r) => setTimeout(r, 220 - elapsed));
+        const isFirstMove = this.moveLog.length === 0;
+        const minThinkMs = isFirstMove ? 750 : (1150 + Math.floor(Math.random() * 600));
+        if (elapsed < minThinkMs) {
+          await new Promise((r) => setTimeout(r, minThinkMs - elapsed));
         }
         if (token !== this._matchToken) return;
 
@@ -541,6 +620,77 @@
     // =========================================================================
     // Rendering & Pointer Interaction (Tap + Drag)
     // =========================================================================
+    _clearGlides() {
+      if (!this._activeGlides) return;
+      for (const g of this._activeGlides) {
+        if (g.timer) clearTimeout(g.timer);
+        if (g.el && g.el.parentNode) g.el.parentNode.removeChild(g.el);
+        if (g.targetWrap) g.targetWrap.style.opacity = '';
+      }
+      this._activeGlides = [];
+    }
+
+    _animatePieceSquare(fromSq, toSq, pieceKey, durationMs = 235) {
+      if (!this.boardEl) return;
+      const fromEl = this.boardEl.querySelector(`[data-sq="${fromSq}"]`);
+      const toEl = this.boardEl.querySelector(`[data-sq="${toSq}"]`);
+      if (!fromEl || !toEl) return;
+
+      const boardRect = this.boardEl.getBoundingClientRect();
+      const fromRect = fromEl.getBoundingClientRect();
+      const toRect = toEl.getBoundingClientRect();
+      if (!fromRect.width || !toRect.width) return;
+
+      const targetWrap = toEl.querySelector('.piece-wrap');
+      if (targetWrap) targetWrap.style.opacity = '0';
+
+      const flyer = document.createElement('div');
+      flyer.className = 'piece-glide';
+      flyer.style.width = `${fromRect.width}px`;
+      flyer.style.height = `${fromRect.height}px`;
+      flyer.style.left = `${fromRect.left - boardRect.left}px`;
+      flyer.style.top = `${fromRect.top - boardRect.top}px`;
+      flyer.innerHTML = this.pieces[pieceKey] || '';
+      this.boardEl.appendChild(flyer);
+
+      flyer.getBoundingClientRect();
+      const dx = toRect.left - fromRect.left;
+      const dy = toRect.top - fromRect.top;
+      flyer.style.transition = `transform ${durationMs}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+      flyer.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+
+      const record = { el: flyer, targetWrap, timer: null };
+      const finish = () => {
+        if (record.timer) {
+          clearTimeout(record.timer);
+          record.timer = null;
+        }
+        if (flyer.parentNode) flyer.parentNode.removeChild(flyer);
+        if (targetWrap) targetWrap.style.opacity = '';
+        this._activeGlides = this._activeGlides.filter((g) => g !== record);
+      };
+      flyer.addEventListener('transitionend', finish, { once: true });
+      record.timer = setTimeout(finish, durationMs + 70);
+      this._activeGlides.push(record);
+    }
+
+    _animateMoveGlide(mv) {
+      if (!mv || !this.boardEl) return;
+      this._clearGlides();
+      const pieceType = (mv.promotion || mv.piece || 'p').toUpperCase();
+      const pieceKey = mv.color + pieceType;
+      this._animatePieceSquare(mv.from, mv.to, pieceKey, 235);
+
+      if (mv.flags && (mv.flags.includes('k') || mv.flags.includes('q'))) {
+        const rank = mv.color === 'w' ? '1' : '8';
+        if (mv.flags.includes('k')) {
+          this._animatePieceSquare('h' + rank, 'f' + rank, mv.color + 'R', 235);
+        } else {
+          this._animatePieceSquare('a' + rank, 'd' + rank, mv.color + 'R', 235);
+        }
+      }
+    }
+
     render() {
       if (!this.boardEl) return;
 
@@ -568,6 +718,7 @@
       const filesOrder = this.orientation === 'w' ? FILES : [...FILES].reverse();
       const targetSet = new Set(this.legalTargets.map((m) => m.to));
 
+      this._clearGlides();
       this.boardEl.innerHTML = '';
       const frag = document.createDocumentFragment();
 
@@ -710,8 +861,10 @@
           startX: e.clientX,
           startY: e.clientY,
           size: rect.width,
+          isTouch: e.pointerType === 'touch',
           dragging: false,
           wasSame,
+          hoverSq: null,
           ghostEl: null
         };
         window.addEventListener('pointermove', this._boundPointerMove);
@@ -728,28 +881,48 @@
       }
     }
 
+    _updateDragHover(sqName) {
+      if (!this._dragState || this._dragState.hoverSq === sqName) return;
+      if (this._dragState.hoverSq) {
+        const prev = this.boardEl.querySelector(`[data-sq="${this._dragState.hoverSq}"]`);
+        if (prev) prev.classList.remove('sq-drag-hover');
+      }
+      this._dragState.hoverSq = sqName;
+      if (sqName) {
+        const next = this.boardEl.querySelector(`[data-sq="${sqName}"]`);
+        if (next) next.classList.add('sq-drag-hover');
+      }
+    }
+
     _onPointerMove(e) {
       if (!this._dragState) return;
-      const dx = e.clientX - this._dragState.startX;
-      const dy = e.clientY - this._dragState.startY;
-      if (!this._dragState.dragging && Math.hypot(dx, dy) > 6) {
-        this._dragState.dragging = true;
-        const ghost = document.createElement('div');
-        ghost.className = 'drag-ghost';
-        ghost.style.width = `${this._dragState.size}px`;
-        ghost.style.height = `${this._dragState.size}px`;
-        ghost.innerHTML = this.pieces[this._dragState.pieceKey] || '';
-        document.body.appendChild(ghost);
-        this._dragState.ghostEl = ghost;
+      const ds = this._dragState;
+      const dx = e.clientX - ds.startX;
+      const dy = e.clientY - ds.startY;
+      const liftY = ds.isTouch ? -ds.size * 0.55 : 0;
 
-        // Dim original piece while dragging
-        const orig = this.boardEl.querySelector(`[data-sq="${this._dragState.from}"] .piece-wrap`);
-        if (orig) orig.style.opacity = '0.28';
+      if (!ds.dragging && Math.hypot(dx, dy) > 5) {
+        ds.dragging = true;
+        const scale = ds.isTouch ? 1.65 : 1.18;
+        const ghost = document.createElement('div');
+        ghost.className = 'drag-ghost' + (ds.isTouch ? ' drag-ghost-touch' : '');
+        ghost.style.width = `${ds.size * scale}px`;
+        ghost.style.height = `${ds.size * scale}px`;
+        ghost.innerHTML = (ds.isTouch ? '<div class="drag-halo"></div>' : '') + (this.pieces[ds.pieceKey] || '');
+        document.body.appendChild(ghost);
+        ds.ghostEl = ghost;
+
+        const orig = this.boardEl.querySelector(`[data-sq="${ds.from}"] .piece-wrap`);
+        if (orig) orig.style.opacity = '0.22';
       }
 
-      if (this._dragState.ghostEl) {
-        this._dragState.ghostEl.style.left = `${e.clientX}px`;
-        this._dragState.ghostEl.style.top = `${e.clientY}px`;
+      if (ds.ghostEl) {
+        const targetX = e.clientX;
+        const targetY = e.clientY + liftY;
+        ds.ghostEl.style.left = `${targetX}px`;
+        ds.ghostEl.style.top = `${targetY}px`;
+        const hoverSq = this._squareFromPoint(targetX, targetY);
+        this._updateDragHover(hoverSq);
       }
     }
 
@@ -760,6 +933,7 @@
 
       if (!this._dragState) return;
       const ds = this._dragState;
+      this._updateDragHover(null);
       this._dragState = null;
 
       if (ds.ghostEl && ds.ghostEl.parentNode) {
@@ -767,16 +941,16 @@
       }
 
       if (ds.dragging) {
-        const dropSq = this._squareFromPoint(e.clientX, e.clientY);
+        const liftY = ds.isTouch ? -ds.size * 0.55 : 0;
+        const dropSq = this._squareFromPoint(e.clientX, e.clientY + liftY);
         if (dropSq && dropSq !== ds.from) {
-          Promise.resolve(this.tryPlayerMove(ds.from, dropSq)).then((ok) => {
+          Promise.resolve(this.tryPlayerMove(ds.from, dropSq, true)).then((ok) => {
             if (!ok) this.render();
           });
         } else {
           this.render();
         }
       } else if (ds.wasSame) {
-        // Second tap on same piece deselects cleanly
         this.selectedSq = null;
         this.legalTargets = [];
         this.render();

@@ -1,0 +1,1 @@
+Authentic wooden chess sound effects sourced from lichess-org/lila (https://github.com/lichess-org/lila/tree/master/public/sound), licensed under AGPLv3+ / open-source.

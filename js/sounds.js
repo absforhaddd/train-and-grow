@@ -1,148 +1,234 @@
 /**
- * Train and Grow - Web Audio API Tactile Chess Sound Synthesizer
- * Zero external audio files, zero latency, Android/iOS unlock-safe.
+ * Train and Grow — Authentic Wooden Chess Sound Engine
+ * Uses real open-source wooden chess audio recordings (assets/sounds/*.mp3)
+ * decoded via Web Audio API for zero-latency playback, with HTML5 Audio fallback.
  */
-(function (root) {
-  'use strict';
 
-  const STORAGE_KEY = 'tg_chess_sound_muted';
+const ChessSounds = (() => {
+  const STORAGE_KEY = 'tg_sound_enabled';
+  let enabled = true;
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved === 'false') enabled = false;
+  } catch (_) {}
 
-  class SoundEngine {
-    constructor() {
-      this.ctx = null;
-      this.muted = false;
+  const SOUND_FILES = {
+    move:    'assets/sounds/move.mp3',
+    capture: 'assets/sounds/capture.mp3',
+    check:   'assets/sounds/check.mp3',
+    castle:  'assets/sounds/castle.mp3',
+    promote: 'assets/sounds/promote.mp3',
+    notify:  'assets/sounds/notify.mp3',
+    select:  'assets/sounds/select.mp3',
+    illegal: 'assets/sounds/illegal.mp3',
+  };
+
+  let audioCtx = null;
+  const buffers = Object.create(null);
+  const loading = Object.create(null);
+  const htmlAudioPool = Object.create(null);
+  let preloaded = false;
+
+  function getCtx() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  function preloadAll() {
+    if (preloaded) return;
+    preloaded = true;
+    Object.keys(SOUND_FILES).forEach((key) => {
+      loadBuffer(key);
+      // Warm HTML5 Audio fallback
       try {
-        this.muted = localStorage.getItem(STORAGE_KEY) === '1';
+        const a = new Audio(SOUND_FILES[key]);
+        a.preload = 'auto';
+        htmlAudioPool[key] = a;
+      } catch (_) {}
+    });
+  }
+
+  async function loadBuffer(key) {
+    if (buffers[key] || loading[key]) return buffers[key] || null;
+    const url = SOUND_FILES[key];
+    if (!url) return null;
+    loading[key] = true;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const arr = await res.arrayBuffer();
+      const ctx = getCtx();
+      if (ctx) {
+        buffers[key] = await ctx.decodeAudioData(arr.slice(0));
+      }
+    } catch (_) {
+      // Fallback to HTML5 Audio will handle playback
+    } finally {
+      loading[key] = false;
+    }
+    return buffers[key] || null;
+  }
+
+  function playKey(key, volume = 0.85) {
+    if (!enabled) return;
+    if (!preloaded) preloadAll();
+
+    const ctx = getCtx();
+    const buf = buffers[key];
+    if (ctx && buf) {
+      try {
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(volume, ctx.currentTime);
+        src.connect(gain);
+        gain.connect(ctx.destination);
+        src.start(0);
+        return;
       } catch (_) {}
     }
 
-    _ensureCtx() {
-      if (this.muted) return null;
-      const AudioCtx = root.AudioContext || root.webkitAudioContext;
-      if (!AudioCtx) return null;
-      if (!this.ctx) {
-        this.ctx = new AudioCtx();
-      }
-      if (this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
-      }
-      return this.ctx;
+    // Fallback to HTML5 Audio (cloneNode allows overlapping rapid playback)
+    try {
+      const base = htmlAudioPool[key] || new Audio(SOUND_FILES[key]);
+      const inst = base.cloneNode();
+      inst.volume = Math.max(0, Math.min(1, volume));
+      inst.play().catch(() => {});
+      // Also kick off Web Audio decode for future zero-latency plays
+      if (!buffers[key] && !loading[key]) loadBuffer(key);
+    } catch (_) {}
+  }
+
+  function unlock() {
+    getCtx();
+    preloadAll();
+  }
+
+  // Unlock & preload silently on first user gesture
+  if (typeof window !== 'undefined') {
+    const onceUnlock = () => {
+      unlock();
+      window.removeEventListener('pointerdown', onceUnlock);
+      window.removeEventListener('keydown', onceUnlock);
+    };
+    window.addEventListener('pointerdown', onceUnlock, { passive: true });
+    window.addEventListener('keydown', onceUnlock, { passive: true });
+  }
+
+  function isEnabled() {
+    return enabled;
+  }
+
+  function setEnabled(val) {
+    enabled = !!val;
+    try {
+      localStorage.setItem(STORAGE_KEY, String(enabled));
+    } catch (_) {}
+  }
+
+  function toggle() {
+    setEnabled(!enabled);
+    if (enabled) playSelect();
+    return enabled;
+  }
+
+  // Event-specific wooden chess sound methods
+  function playMove()      { playKey('move', 0.90); }
+  function playCapture()   { playKey('capture', 0.95); }
+  function playCastle()    { playKey('castle', 0.92); }
+  function playCheck()     { playKey('check', 0.95); }
+  function playPromote()   { playKey('promote', 0.88); }
+  function playGameStart() { playKey('notify', 0.72); }
+  function playGameOver()  { playKey('notify', 0.82); }
+  function playWin()       { playKey('notify', 0.85); }
+  function playLose()      { playKey('notify', 0.75); }
+  function playDraw()      { playKey('notify', 0.75); }
+  function playIllegal()   { playKey('illegal', 0.42); }
+  function playSelect()    { playKey('select', 0.28); }
+  function playUndo()      { playKey('select', 0.40); }
+  function playHint()      { playKey('promote', 0.55); }
+  function playClick()     { playKey('select', 0.18); }
+
+  function playForMove(moveObj, isCheck) {
+    if (!moveObj) {
+      playMove();
+      return;
     }
-
-    unlock() {
-      this._ensureCtx();
-    }
-
-    isMuted() {
-      return this.muted;
-    }
-
-    setMuted(flag) {
-      this.muted = !!flag;
-      try {
-        localStorage.setItem(STORAGE_KEY, this.muted ? '1' : '0');
-      } catch (_) {}
-      return this.muted;
-    }
-
-    toggleMute() {
-      return this.setMuted(!this.muted);
-    }
-
-    _woodTap(ctx, startTime, freqStart, freqEnd, gainPeak, duration) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freqStart, startTime);
-      osc.frequency.exponentialRampToValueAtTime(freqEnd, startTime + duration);
-
-      gain.gain.setValueAtTime(0.001, startTime);
-      gain.gain.linearRampToValueAtTime(gainPeak, startTime + 0.008);
-      gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
-
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(startTime);
-      osc.stop(startTime + duration + 0.01);
-    }
-
-    _tone(ctx, startTime, type, freq, gainPeak, duration) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, startTime);
-      gain.gain.setValueAtTime(0.001, startTime);
-      gain.gain.linearRampToValueAtTime(gainPeak, startTime + 0.012);
-      gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
-
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(startTime);
-      osc.stop(startTime + duration + 0.01);
-    }
-
-    play(name) {
-      const ctx = this._ensureCtx();
-      if (!ctx) return;
-      const now = ctx.currentTime;
-
-      switch (name) {
-        case 'move':
-          this._woodTap(ctx, now, 230, 88, 0.24, 0.075);
-          break;
-        case 'capture':
-          this._woodTap(ctx, now, 340, 95, 0.30, 0.085);
-          this._woodTap(ctx, now + 0.028, 175, 65, 0.22, 0.09);
-          break;
-        case 'castle':
-          this._woodTap(ctx, now, 240, 90, 0.22, 0.07);
-          this._woodTap(ctx, now + 0.095, 280, 96, 0.24, 0.075);
-          break;
-        case 'check':
-          this._woodTap(ctx, now, 260, 92, 0.22, 0.07);
-          this._tone(ctx, now + 0.02, 'sine', 660, 0.16, 0.18);
-          this._tone(ctx, now + 0.09, 'sine', 880, 0.12, 0.22);
-          break;
-        case 'promote':
-          this._tone(ctx, now, 'triangle', 523.25, 0.16, 0.12);
-          this._tone(ctx, now + 0.08, 'triangle', 659.25, 0.18, 0.14);
-          this._tone(ctx, now + 0.16, 'triangle', 783.99, 0.20, 0.24);
-          break;
-        case 'gameStart':
-          this._tone(ctx, now, 'sine', 440, 0.12, 0.12);
-          this._tone(ctx, now + 0.10, 'sine', 554.37, 0.15, 0.20);
-          break;
-        case 'victory':
-          this._tone(ctx, now, 'triangle', 523.25, 0.16, 0.16);
-          this._tone(ctx, now + 0.11, 'triangle', 659.25, 0.18, 0.16);
-          this._tone(ctx, now + 0.22, 'triangle', 783.99, 0.20, 0.18);
-          this._tone(ctx, now + 0.34, 'triangle', 1046.5, 0.22, 0.34);
-          break;
-        case 'defeat':
-          this._tone(ctx, now, 'sine', 392.0, 0.14, 0.18);
-          this._tone(ctx, now + 0.14, 'sine', 349.23, 0.14, 0.20);
-          this._tone(ctx, now + 0.28, 'sine', 293.66, 0.16, 0.36);
-          break;
-        case 'draw':
-          this._tone(ctx, now, 'sine', 440, 0.12, 0.18);
-          this._tone(ctx, now + 0.14, 'sine', 440, 0.12, 0.24);
-          break;
-        case 'hint':
-          this._tone(ctx, now, 'sine', 740, 0.10, 0.14);
-          this._tone(ctx, now + 0.07, 'sine', 987.77, 0.12, 0.20);
-          break;
-        case 'illegal':
-          this._tone(ctx, now, 'sawtooth', 140, 0.08, 0.10);
-          break;
-        default:
-          this._woodTap(ctx, now, 220, 88, 0.20, 0.07);
-      }
+    if (isCheck) {
+      playCheck();
+    } else if (moveObj.promotion) {
+      playPromote();
+    } else if (moveObj.flags && (moveObj.flags.includes('k') || moveObj.flags.includes('q'))) {
+      playCastle();
+    } else if (moveObj.captured || (moveObj.flags && (moveObj.flags.includes('c') || moveObj.flags.includes('e')))) {
+      playCapture();
+    } else {
+      playMove();
     }
   }
 
-  if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { SoundEngine };
-  } else {
-    root.SoundEngine = SoundEngine;
+
+  function play(name) {
+    switch (name) {
+      case 'move':      return playMove();
+      case 'capture':   return playCapture();
+      case 'castle':    return playCastle();
+      case 'check':     return playCheck();
+      case 'promote':   return playPromote();
+      case 'gameStart': return playGameStart();
+      case 'victory':   return playWin();
+      case 'defeat':    return playLose();
+      case 'draw':      return playDraw();
+      case 'gameOver':  return playGameOver();
+      case 'illegal':   return playIllegal();
+      case 'select':    return playSelect();
+      case 'undo':      return playUndo();
+      case 'hint':      return playHint();
+      case 'click':     return playClick();
+      default:          return playMove();
+    }
   }
-})(typeof window !== 'undefined' ? window : globalThis);
+
+  return {
+    play,
+    isEnabled,
+    setEnabled,
+    toggle,
+    unlock,
+    preloadAll,
+    playMove,
+    playCapture,
+    playCastle,
+    playCheck,
+    playPromote,
+    playGameStart,
+    playGameOver,
+    playWin,
+    playLose,
+    playDraw,
+    playIllegal,
+    playSelect,
+    playUndo,
+    playHint,
+    playClick,
+    playForMove,
+  };
+})();
+
+if (typeof window !== 'undefined') window.ChessSounds = ChessSounds;
+
+
+class SoundEngine {
+  play(name) { return ChessSounds.play(name); }
+  unlock() { return ChessSounds.unlock(); }
+  isMuted() { return !ChessSounds.isEnabled(); }
+  toggleMute() { ChessSounds.toggle(); return !ChessSounds.isEnabled(); }
+  setMuted(m) { ChessSounds.setEnabled(!m); }
+}
+if (typeof window !== 'undefined') window.SoundEngine = SoundEngine;
