@@ -23,7 +23,8 @@
     selectedSfLevel: 10,
     selectedColorPref: 'w',
     lastFinishedPgn: '',
-    promoResolver: null
+    promoResolver: null,
+    isLaunchingMatch: false
   };
 
   const $ = (id) => document.getElementById(id);
@@ -55,20 +56,7 @@
   // View Navigation (Smooth Spring Transitions + Smart Play Tab)
   // ===========================================================================
   function switchView(viewName) {
-    // Smart Play tab: resume active or saved unfinished match, or open quick setup
-    if (viewName === 'play' && (!state.board || !state.board.matchConfig)) {
-      const latest = window.MatchHistory.getLatestInProgress();
-      if (latest) {
-        resumeSavedMatch(latest);
-        return;
-      }
-      const firstBot = (state.botsConfig.bots || [])[0];
-      if (firstBot) {
-        openBotSetupModal(firstBot);
-        return;
-      }
-    }
-
+    // Pure view switcher ONLY — never triggers resumeSavedMatch() recursively!
     state.currentView = viewName;
     document.body.classList.toggle('in-play-view', viewName === 'play');
 
@@ -323,7 +311,8 @@
   // ===========================================================================
   async function launchMatchFromSetup() {
     const bot = state.selectedSetupBot;
-    if (!bot) return;
+    if (!bot || state.isLaunchingMatch) return;
+    state.isLaunchingMatch = true;
 
     closeAllModals();
     state.sound.unlock();
@@ -392,11 +381,19 @@
       console.error('Could not start match:', err);
       showToast('Failed to load engine. Please retry.');
       switchView('home');
+    } finally {
+      state.isLaunchingMatch = false;
     }
   }
 
   async function resumeSavedMatch(record) {
-    if (!record) return;
+    if (!record || state.isLaunchingMatch) return;
+    if (!record.pgn || !record.pgn.trim() || (record.moveCount || 0) < 1) {
+      showToast('No saved moves to resume');
+      renderContinueBanner();
+      return;
+    }
+    state.isLaunchingMatch = true;
     closeAllModals();
     state.sound.unlock();
 
@@ -439,6 +436,8 @@
       console.error('Could not resume match:', err);
       showToast('Failed to resume match');
       switchView('home');
+    } finally {
+      state.isLaunchingMatch = false;
     }
   }
 
@@ -780,8 +779,22 @@
   function wireEvents() {
     document.querySelectorAll('.nav-tab[data-nav]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        state.sound.play('click');
-        switchView(btn.dataset.nav);
+        const target = btn.dataset.nav;
+        if (target === 'play') {
+          if (state.board && state.board.matchConfig) {
+            switchView('play');
+          } else {
+            const latest = window.MatchHistory.getLatestInProgress();
+            if (latest) {
+              resumeSavedMatch(latest);
+            } else {
+              const firstBot = (state.botsConfig.bots || [])[0];
+              if (firstBot) openBotSetupModal(firstBot);
+            }
+          }
+          return;
+        }
+        switchView(target);
       });
     });
 

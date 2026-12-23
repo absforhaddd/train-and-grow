@@ -52,9 +52,15 @@
       this.gameResult = null;
       this._matchToken = 0;
 
+      // Persistent square DOM cache (prevents Android pointercancel on touch!)
+      this._sqEls = Object.create(null);
+      this._renderedOrientation = null;
+      this._boardListenerBound = false;
+
       // Drag state
       this._dragState = null;
       this._activeGlides = [];
+      this._boundBoardPointerDown = (e) => this._onBoardPointerDown(e);
       this._boundPointerMove = (e) => this._onPointerMove(e);
       this._boundPointerUp = (e) => this._onPointerUp(e);
     }
@@ -691,8 +697,88 @@
       }
     }
 
+    _ensureBoardGrid() {
+      if (!this.boardEl) return;
+      if (!this._boardListenerBound) {
+        this.boardEl.addEventListener('pointerdown', this._boundBoardPointerDown);
+        this._boardListenerBound = true;
+      }
+      if (this._renderedOrientation === this.orientation && Object.keys(this._sqEls).length === 64) {
+        return;
+      }
+
+      const ranksOrder = this.orientation === 'w' ? RANKS : [...RANKS].reverse();
+      const filesOrder = this.orientation === 'w' ? FILES : [...FILES].reverse();
+
+      this._clearGlides();
+      this.boardEl.innerHTML = '';
+      this._sqEls = Object.create(null);
+      const frag = document.createDocumentFragment();
+
+      for (let rIdx = 0; rIdx < 8; rIdx++) {
+        for (let fIdx = 0; fIdx < 8; fIdx++) {
+          const file = filesOrder[fIdx];
+          const rank = ranksOrder[rIdx];
+          const sqName = file + rank;
+          const isLight = (FILES.indexOf(file) + RANKS.indexOf(rank)) % 2 === 0;
+
+          const sqEl = document.createElement('div');
+          sqEl.className = `sq ${isLight ? 'sq-light' : 'sq-dark'}`;
+          sqEl.dataset.sq = sqName;
+          sqEl.dataset.piece = '';
+
+          if (fIdx === 0) {
+            const rSpan = document.createElement('span');
+            rSpan.className = 'coord-rank';
+            rSpan.textContent = rank;
+            sqEl.appendChild(rSpan);
+          }
+          if (rIdx === 7) {
+            const fSpan = document.createElement('span');
+            fSpan.className = 'coord-file';
+            fSpan.textContent = file;
+            sqEl.appendChild(fSpan);
+          }
+
+          this._sqEls[sqName] = sqEl;
+          frag.appendChild(sqEl);
+        }
+      }
+
+      this.boardEl.appendChild(frag);
+      this._renderedOrientation = this.orientation;
+    }
+
+    _syncSelectionVisuals() {
+      const isLive = this.isViewingLive();
+      const targetSet = new Set(this.legalTargets.map((m) => m.to));
+
+      for (const sqName in this._sqEls) {
+        const sqEl = this._sqEls[sqName];
+        sqEl.classList.toggle('selected', isLive && this.selectedSq === sqName);
+
+        const existingInd = sqEl.querySelector('.legal-dot, .legal-capture');
+        const shouldShow = isLive && targetSet.has(sqName);
+        if (shouldShow) {
+          const hasPiece = !!sqEl.dataset.piece;
+          const desiredClass = hasPiece ? 'legal-capture' : 'legal-dot';
+          if (!existingInd) {
+            const ind = document.createElement('div');
+            ind.className = desiredClass;
+            sqEl.appendChild(ind);
+          } else if (existingInd.className !== desiredClass) {
+            existingInd.className = desiredClass;
+          }
+        } else if (existingInd) {
+          existingInd.remove();
+        }
+      }
+    }
+
     render() {
       if (!this.boardEl) return;
+      this._ensureBoardGrid();
+      this._clearGlides();
 
       const displayFen = this.fenSnapshots[this.viewPly] || this.chess.fen();
       const viewChess = new this.Chess(displayFen);
@@ -714,76 +800,54 @@
         }
       }
 
-      const ranksOrder = this.orientation === 'w' ? RANKS : [...RANKS].reverse();
-      const filesOrder = this.orientation === 'w' ? FILES : [...FILES].reverse();
       const targetSet = new Set(this.legalTargets.map((m) => m.to));
 
-      this._clearGlides();
-      this.boardEl.innerHTML = '';
-      const frag = document.createDocumentFragment();
+      for (const sqName in this._sqEls) {
+        const sqEl = this._sqEls[sqName];
+        sqEl.classList.toggle('last-move', !!(lastMove && (lastMove.from === sqName || lastMove.to === sqName)));
+        sqEl.classList.toggle('selected', isLive && this.selectedSq === sqName);
+        sqEl.classList.toggle('hint-from', !!(isLive && this.hintMove && this.hintMove.from === sqName));
+        sqEl.classList.toggle('hint-to', !!(isLive && this.hintMove && this.hintMove.to === sqName));
+        sqEl.classList.toggle('in-check', checkSq === sqName);
 
-      for (let rIdx = 0; rIdx < 8; rIdx++) {
-        for (let fIdx = 0; fIdx < 8; fIdx++) {
-          const file = filesOrder[fIdx];
-          const rank = ranksOrder[rIdx];
-          const sqName = file + rank;
-          const isLight = (FILES.indexOf(file) + RANKS.indexOf(rank)) % 2 === 0;
+        const piece = viewChess.get(sqName);
+        const pieceKey = piece ? (piece.color + piece.type.toUpperCase()) : '';
 
-          const sqEl = document.createElement('div');
-          sqEl.className = `sq ${isLight ? 'sq-light' : 'sq-dark'}`;
-          sqEl.dataset.sq = sqName;
+        // Update piece SVG in-place ONLY when changed (preserves DOM stability!)
+        let wrap = sqEl.querySelector('.piece-wrap');
+        if (pieceKey) {
+          if (sqEl.dataset.piece !== pieceKey || !wrap) {
+            if (!wrap) {
+              wrap = document.createElement('div');
+              wrap.className = 'piece-wrap';
+              sqEl.appendChild(wrap);
+            }
+            wrap.innerHTML = this.pieces[pieceKey] || '';
+            sqEl.dataset.piece = pieceKey;
+          }
+          wrap.style.opacity = '';
+        } else {
+          if (wrap) wrap.remove();
+          sqEl.dataset.piece = '';
+        }
 
-          if (lastMove && (lastMove.from === sqName || lastMove.to === sqName)) {
-            sqEl.classList.add('last-move');
-          }
-          if (isLive && this.selectedSq === sqName) {
-            sqEl.classList.add('selected');
-          }
-          if (isLive && this.hintMove && this.hintMove.from === sqName) {
-            sqEl.classList.add('hint-from');
-          }
-          if (isLive && this.hintMove && this.hintMove.to === sqName) {
-            sqEl.classList.add('hint-to');
-          }
-          if (checkSq === sqName) {
-            sqEl.classList.add('in-check');
-          }
-
-          // Edge Coordinates
-          if (fIdx === 0) {
-            const rSpan = document.createElement('span');
-            rSpan.className = 'coord-rank';
-            rSpan.textContent = rank;
-            sqEl.appendChild(rSpan);
-          }
-          if (rIdx === 7) {
-            const fSpan = document.createElement('span');
-            fSpan.className = 'coord-file';
-            fSpan.textContent = file;
-            sqEl.appendChild(fSpan);
-          }
-
-          const piece = viewChess.get(sqName);
-          if (isLive && targetSet.has(sqName)) {
+        // Update legal move dot / capture ring in-place
+        const existingInd = sqEl.querySelector('.legal-dot, .legal-capture');
+        const shouldShow = isLive && targetSet.has(sqName);
+        if (shouldShow) {
+          const desiredClass = pieceKey ? 'legal-capture' : 'legal-dot';
+          if (!existingInd) {
             const ind = document.createElement('div');
-            ind.className = piece ? 'legal-capture' : 'legal-dot';
+            ind.className = desiredClass;
             sqEl.appendChild(ind);
+          } else if (existingInd.className !== desiredClass) {
+            existingInd.className = desiredClass;
           }
-
-          if (piece) {
-            const key = piece.color + piece.type.toUpperCase();
-            const wrap = document.createElement('div');
-            wrap.className = 'piece-wrap';
-            wrap.innerHTML = this.pieces[key] || '';
-            sqEl.appendChild(wrap);
-          }
-
-          sqEl.addEventListener('pointerdown', (e) => this._onSquarePointerDown(e, sqName, piece));
-          frag.appendChild(sqEl);
+        } else if (existingInd) {
+          existingInd.remove();
         }
       }
 
-      this.boardEl.appendChild(frag);
       this._renderHintArrow();
     }
 
@@ -825,9 +889,12 @@
       }
     }
 
-    _onSquarePointerDown(e, sqName, piece) {
+    _onBoardPointerDown(e) {
       if (e.button !== undefined && e.button !== 0) return;
       if (this.sound) this.sound.unlock();
+
+      const sqName = this._squareFromPoint(e.clientX, e.clientY);
+      if (!sqName) return;
 
       if (this.gameEnded || this.isBotThinking) return;
 
@@ -841,21 +908,26 @@
 
       // Case 1: Tapping a legal target square while a piece is already selected
       if (this.selectedSq && this.legalTargets.some((m) => m.to === sqName)) {
-        this.tryPlayerMove(this.selectedSq, sqName);
+        e.preventDefault();
+        this.tryPlayerMove(this.selectedSq, sqName, false);
         return;
       }
 
-      // Case 2: Tapping or starting drag on player's own piece
+      const piece = this.chess.get(sqName);
+
+      // Case 2: Tapping or starting hold-and-drag on player's own piece
       if (piece && piece.color === this.playerColor) {
+        e.preventDefault();
         const wasSame = this.selectedSq === sqName;
         this.selectedSq = sqName;
         this.legalTargets = this.chess.moves({ square: sqName, verbose: true });
-        this.render();
+        // Update highlights in-place WITHOUT tearing down the DOM!
+        this._syncSelectionVisuals();
 
-        // Start pointer drag tracking
-        const sqEl = this.boardEl.querySelector(`[data-sq="${sqName}"]`);
+        const sqEl = this._sqEls[sqName];
         const rect = sqEl ? sqEl.getBoundingClientRect() : { width: 52, height: 52 };
         this._dragState = {
+          pointerId: e.pointerId,
           from: sqName,
           pieceKey: piece.color + piece.type.toUpperCase(),
           startX: e.clientX,
@@ -867,7 +939,14 @@
           hoverSq: null,
           ghostEl: null
         };
-        window.addEventListener('pointermove', this._boundPointerMove);
+
+        try {
+          if (this.boardEl && this.boardEl.setPointerCapture) {
+            this.boardEl.setPointerCapture(e.pointerId);
+          }
+        } catch (_) {}
+
+        window.addEventListener('pointermove', this._boundPointerMove, { passive: false });
         window.addEventListener('pointerup', this._boundPointerUp);
         window.addEventListener('pointercancel', this._boundPointerUp);
         return;
@@ -877,33 +956,32 @@
       if (this.selectedSq) {
         this.selectedSq = null;
         this.legalTargets = [];
-        this.render();
+        this._syncSelectionVisuals();
       }
     }
 
     _updateDragHover(sqName) {
       if (!this._dragState || this._dragState.hoverSq === sqName) return;
-      if (this._dragState.hoverSq) {
-        const prev = this.boardEl.querySelector(`[data-sq="${this._dragState.hoverSq}"]`);
-        if (prev) prev.classList.remove('sq-drag-hover');
+      if (this._dragState.hoverSq && this._sqEls[this._dragState.hoverSq]) {
+        this._sqEls[this._dragState.hoverSq].classList.remove('sq-drag-hover');
       }
       this._dragState.hoverSq = sqName;
-      if (sqName) {
-        const next = this.boardEl.querySelector(`[data-sq="${sqName}"]`);
-        if (next) next.classList.add('sq-drag-hover');
+      if (sqName && this._sqEls[sqName]) {
+        this._sqEls[sqName].classList.add('sq-drag-hover');
       }
     }
 
     _onPointerMove(e) {
-      if (!this._dragState) return;
+      if (!this._dragState || e.pointerId !== this._dragState.pointerId) return;
+      if (e.cancelable) e.preventDefault();
       const ds = this._dragState;
       const dx = e.clientX - ds.startX;
       const dy = e.clientY - ds.startY;
-      const liftY = ds.isTouch ? -ds.size * 0.55 : 0;
+      const liftY = ds.isTouch ? -ds.size * 0.42 : 0;
 
-      if (!ds.dragging && Math.hypot(dx, dy) > 5) {
+      if (!ds.dragging && Math.hypot(dx, dy) > 4) {
         ds.dragging = true;
-        const scale = ds.isTouch ? 1.65 : 1.18;
+        const scale = ds.isTouch ? 1.38 : 1.15;
         const ghost = document.createElement('div');
         ghost.className = 'drag-ghost' + (ds.isTouch ? ' drag-ghost-touch' : '');
         ghost.style.width = `${ds.size * scale}px`;
@@ -912,7 +990,7 @@
         document.body.appendChild(ghost);
         ds.ghostEl = ghost;
 
-        const orig = this.boardEl.querySelector(`[data-sq="${ds.from}"] .piece-wrap`);
+        const orig = this._sqEls[ds.from]?.querySelector('.piece-wrap');
         if (orig) orig.style.opacity = '0.22';
       }
 
@@ -927,12 +1005,20 @@
     }
 
     _onPointerUp(e) {
+      if (!this._dragState) return;
+      if (e.pointerId !== undefined && e.pointerId !== this._dragState.pointerId) return;
+
       window.removeEventListener('pointermove', this._boundPointerMove);
       window.removeEventListener('pointerup', this._boundPointerUp);
       window.removeEventListener('pointercancel', this._boundPointerUp);
 
-      if (!this._dragState) return;
       const ds = this._dragState;
+      try {
+        if (this.boardEl && this.boardEl.hasPointerCapture && this.boardEl.hasPointerCapture(ds.pointerId)) {
+          this.boardEl.releasePointerCapture(ds.pointerId);
+        }
+      } catch (_) {}
+
       this._updateDragHover(null);
       this._dragState = null;
 
@@ -940,20 +1026,23 @@
         ds.ghostEl.parentNode.removeChild(ds.ghostEl);
       }
 
+      const orig = this._sqEls[ds.from]?.querySelector('.piece-wrap');
+      if (orig) orig.style.opacity = '';
+
       if (ds.dragging) {
-        const liftY = ds.isTouch ? -ds.size * 0.55 : 0;
+        const liftY = ds.isTouch ? -ds.size * 0.42 : 0;
         const dropSq = this._squareFromPoint(e.clientX, e.clientY + liftY);
         if (dropSq && dropSq !== ds.from) {
           Promise.resolve(this.tryPlayerMove(ds.from, dropSq, true)).then((ok) => {
-            if (!ok) this.render();
+            if (!ok) this._syncSelectionVisuals();
           });
         } else {
-          this.render();
+          this._syncSelectionVisuals();
         }
       } else if (ds.wasSame) {
         this.selectedSq = null;
         this.legalTargets = [];
-        this.render();
+        this._syncSelectionVisuals();
       }
     }
 

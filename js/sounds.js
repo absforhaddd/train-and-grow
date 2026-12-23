@@ -1,7 +1,8 @@
 /**
- * Train and Grow — Authentic Wooden Chess Sound Engine
- * Uses real open-source wooden chess audio recordings (assets/sounds/*.mp3)
+ * Train and Grow — Custom Wooden Chess Sound Engine
+ * Uses Forhad's curated chess audio recordings (assets/sounds/*.mp3)
  * decoded via Web Audio API for zero-latency playback, with HTML5 Audio fallback.
+ * Menu/UI buttons remain silent (like Chess.com) so only authentic board actions play sound.
  */
 
 const ChessSounds = (() => {
@@ -13,14 +14,13 @@ const ChessSounds = (() => {
   } catch (_) {}
 
   const SOUND_FILES = {
-    move:    'assets/sounds/move.mp3',
-    capture: 'assets/sounds/capture.mp3',
-    check:   'assets/sounds/check.mp3',
-    castle:  'assets/sounds/castle.mp3',
-    promote: 'assets/sounds/promote.mp3',
-    notify:  'assets/sounds/notify.mp3',
-    select:  'assets/sounds/select.mp3',
-    illegal: 'assets/sounds/illegal.mp3',
+    move:     'assets/sounds/move.mp3?v=3',
+    capture:  'assets/sounds/capture.mp3?v=3',
+    castle:   'assets/sounds/castle.mp3?v=3',
+    check:    'assets/sounds/check.mp3?v=3',
+    promote:  'assets/sounds/promote.mp3?v=3',
+    illegal:  'assets/sounds/illegal.mp3?v=3',
+    game_end: 'assets/sounds/game_end.mp3?v=3',
   };
 
   let audioCtx = null;
@@ -45,7 +45,6 @@ const ChessSounds = (() => {
     preloaded = true;
     Object.keys(SOUND_FILES).forEach((key) => {
       loadBuffer(key);
-      // Warm HTML5 Audio fallback
       try {
         const a = new Audio(SOUND_FILES[key]);
         a.preload = 'auto';
@@ -75,8 +74,9 @@ const ChessSounds = (() => {
     return buffers[key] || null;
   }
 
-  function playKey(key, volume = 0.85) {
+  function playKey(key, volume = 0.9) {
     if (!enabled) return;
+    if (!SOUND_FILES[key]) return;
     if (!preloaded) preloadAll();
 
     const ctx = getCtx();
@@ -100,7 +100,6 @@ const ChessSounds = (() => {
       const inst = base.cloneNode();
       inst.volume = Math.max(0, Math.min(1, volume));
       inst.play().catch(() => {});
-      // Also kick off Web Audio decode for future zero-latency plays
       if (!buffers[key] && !loading[key]) loadBuffer(key);
     } catch (_) {}
   }
@@ -110,7 +109,6 @@ const ChessSounds = (() => {
     preloadAll();
   }
 
-  // Unlock & preload silently on first user gesture
   if (typeof window !== 'undefined') {
     const onceUnlock = () => {
       unlock();
@@ -134,26 +132,28 @@ const ChessSounds = (() => {
 
   function toggle() {
     setEnabled(!enabled);
-    if (enabled) playSelect();
+    if (enabled) playKey('move', 0.55);
     return enabled;
   }
 
-  // Event-specific wooden chess sound methods
-  function playMove()      { playKey('move', 0.90); }
+  // Authentic board-only sound methods (UI taps remain silent)
+  function playMove()      { playKey('move', 0.92); }
   function playCapture()   { playKey('capture', 0.95); }
   function playCastle()    { playKey('castle', 0.92); }
   function playCheck()     { playKey('check', 0.95); }
-  function playPromote()   { playKey('promote', 0.88); }
-  function playGameStart() { playKey('notify', 0.72); }
-  function playGameOver()  { playKey('notify', 0.82); }
-  function playWin()       { playKey('notify', 0.85); }
-  function playLose()      { playKey('notify', 0.75); }
-  function playDraw()      { playKey('notify', 0.75); }
-  function playIllegal()   { playKey('illegal', 0.42); }
-  function playSelect()    { playKey('select', 0.28); }
-  function playUndo()      { playKey('select', 0.40); }
-  function playHint()      { playKey('promote', 0.55); }
-  function playClick()     { playKey('select', 0.18); }
+  function playPromote()   { playKey('promote', 0.92); }
+  function playIllegal()   { playKey('illegal', 0.78); }
+  function playGameOver()  { playKey('game_end', 0.90); }
+  function playWin()       { playKey('game_end', 0.90); }
+  function playLose()      { playKey('game_end', 0.90); }
+  function playDraw()      { playKey('game_end', 0.90); }
+  function playUndo()      { playKey('move', 0.55); }
+
+  // Silent UI interactions (no robotic beeps on menus/buttons)
+  function playGameStart() {}
+  function playSelect()    {}
+  function playHint()      {}
+  function playClick()     {}
 
   function playForMove(moveObj, isCheck) {
     if (!moveObj) {
@@ -173,7 +173,6 @@ const ChessSounds = (() => {
     }
   }
 
-
   function play(name) {
     switch (name) {
       case 'move':      return playMove();
@@ -181,17 +180,17 @@ const ChessSounds = (() => {
       case 'castle':    return playCastle();
       case 'check':     return playCheck();
       case 'promote':   return playPromote();
-      case 'gameStart': return playGameStart();
+      case 'illegal':   return playIllegal();
       case 'victory':   return playWin();
       case 'defeat':    return playLose();
       case 'draw':      return playDraw();
       case 'gameOver':  return playGameOver();
-      case 'illegal':   return playIllegal();
-      case 'select':    return playSelect();
       case 'undo':      return playUndo();
+      case 'gameStart': return playGameStart();
+      case 'select':    return playSelect();
       case 'hint':      return playHint();
       case 'click':     return playClick();
-      default:          return playMove();
+      default:          return;
     }
   }
 
@@ -222,7 +221,6 @@ const ChessSounds = (() => {
 })();
 
 if (typeof window !== 'undefined') window.ChessSounds = ChessSounds;
-
 
 class SoundEngine {
   play(name) { return ChessSounds.play(name); }

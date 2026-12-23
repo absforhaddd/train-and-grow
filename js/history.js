@@ -38,23 +38,42 @@ const MatchHistory = (() => {
     return 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
   }
 
+  function isValidInProgress(m) {
+    return !!(
+      m &&
+      m.status === 'in_progress' &&
+      (m.moveCount || 0) >= 1 &&
+      typeof m.pgn === 'string' &&
+      m.pgn.trim().length > 0
+    );
+  }
+
   function getAll() {
-    return _readAll();
+    // Filter out any legacy 0-move ghost in_progress entries automatically
+    return _readAll().filter((m) => m.status !== 'in_progress' || isValidInProgress(m));
   }
 
   function getById(id) {
-    return _readAll().find((m) => m.id === id) || null;
+    return getAll().find((m) => m.id === id) || null;
   }
 
   function getLatestInProgress() {
-    return _readAll().find((m) => m.status === 'in_progress' && (m.moveCount || 0) > 0) || null;
+    return getAll().find((m) => isValidInProgress(m)) || null;
   }
 
   /**
    * Upsert a match by ID (used both for live Move-1+ auto-saves and final completion).
    */
   function upsertMatch(matchObj) {
-    const list = _readAll();
+    const status = matchObj.status || 'completed';
+    const moveCount = matchObj.moveCount ?? 0;
+
+    // Never save 0-move in-progress ghost matches
+    if (status === 'in_progress' && (moveCount < 1 || !matchObj.pgn || !matchObj.pgn.trim())) {
+      return { ...matchObj, _saved: false };
+    }
+
+    const list = _readAll().filter((m) => m.status !== 'in_progress' || isValidInProgress(m));
     const id = matchObj.id || generateId();
     const existingIdx = list.findIndex((m) => m.id === id);
     const existing = existingIdx >= 0 ? list[existingIdx] : null;
@@ -63,7 +82,7 @@ const MatchHistory = (() => {
       id,
       date: existing?.date || matchObj.date || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-      status: matchObj.status || 'completed', // 'in_progress' | 'completed'
+      status,
       botId: matchObj.botId || existing?.botId || 'unknown',
       botName: matchObj.botName || existing?.botName || 'Bot',
       botSubtitle: matchObj.botSubtitle ?? existing?.botSubtitle ?? '',
@@ -72,8 +91,8 @@ const MatchHistory = (() => {
       skillLevel: matchObj.skillLevel ?? existing?.skillLevel ?? null,
       playerColor: matchObj.playerColor || existing?.playerColor || 'w',
       result: matchObj.result || '*',
-      outcome: matchObj.outcome || (matchObj.status === 'in_progress' ? 'in_progress' : 'draw'),
-      reason: matchObj.reason || (matchObj.status === 'in_progress' ? 'In Progress' : 'Finished'),
+      outcome: matchObj.outcome || (status === 'in_progress' ? 'in_progress' : 'draw'),
+      reason: matchObj.reason || (status === 'in_progress' ? 'In Progress' : 'Finished'),
       moveCount: matchObj.moveCount ?? existing?.moveCount ?? 0,
       pgn: matchObj.pgn || '',
       fen: matchObj.fen || '',
@@ -87,7 +106,6 @@ const MatchHistory = (() => {
     return { ...entry, _saved: saved };
   }
 
-  // Backward-compatible alias
   function saveMatch(matchObj) {
     return upsertMatch({ ...matchObj, status: matchObj.status || 'completed' });
   }
@@ -105,7 +123,7 @@ const MatchHistory = (() => {
   }
 
   function getStats() {
-    const list = _readAll();
+    const list = getAll();
     const completed = list.filter((m) => m.status !== 'in_progress');
     let wins = 0;
     let losses = 0;
@@ -115,29 +133,9 @@ const MatchHistory = (() => {
       else if (m.outcome === 'loss') losses++;
       else draws++;
     }
-  
-  function formatDate(isoOrTs) {
-    return formatRelativeTime(isoOrTs);
-  }
-
-  function makeFilename(g) {
-    const opp = (g && g.botName ? g.botName : 'match').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
-    const d = formatPgnDate(g && (g.date || g.updatedAt)).replace(/\./g, '-');
-    return `train-and-grow-vs-${opp}-${d}`;
-  }
-
-  function stageReviewPgn(pgn) {
-    try {
-      localStorage.setItem(REVIEW_PGN_KEY, pgn || '');
-    } catch (_) {}
-  }
-
-  return {
-    formatDate,
-    makeFilename,
-    stageReviewPgn,
+    return {
       total: completed.length,
-      inProgress: list.filter((m) => m.status === 'in_progress' && (m.moveCount || 0) > 0).length,
+      inProgress: list.filter((m) => isValidInProgress(m)).length,
       wins,
       losses,
       draws,
@@ -173,6 +171,22 @@ const MatchHistory = (() => {
     } catch (_) {
       return '';
     }
+  }
+
+  function formatDate(isoOrTs) {
+    return formatRelativeTime(isoOrTs);
+  }
+
+  function makeFilename(g) {
+    const opp = (g && g.botName ? g.botName : 'match').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+    const d = formatPgnDate(g && (g.date || g.updatedAt)).replace(/\./g, '-');
+    return `train-and-grow-vs-${opp}-${d}`;
+  }
+
+  function stageReviewPgn(pgn) {
+    try {
+      localStorage.setItem(REVIEW_PGN_KEY, pgn || '');
+    } catch (_) {}
   }
 
   function buildOfficialPgn({ chess, botName, botRating, playerColor, result, reason, dateIso }) {
@@ -243,34 +257,12 @@ const MatchHistory = (() => {
 
   function openInReview(pgn) {
     if (!pgn || !pgn.trim()) return false;
-    try {
-      localStorage.setItem(REVIEW_PGN_KEY, pgn);
-    } catch (_) {}
+    stageReviewPgn(pgn);
     window.location.href = 'review.html?autoload=1';
     return true;
   }
 
-
-  function formatDate(isoOrTs) {
-    return formatRelativeTime(isoOrTs);
-  }
-
-  function makeFilename(g) {
-    const opp = (g && g.botName ? g.botName : 'match').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
-    const d = formatPgnDate(g && (g.date || g.updatedAt)).replace(/\./g, '-');
-    return `train-and-grow-vs-${opp}-${d}`;
-  }
-
-  function stageReviewPgn(pgn) {
-    try {
-      localStorage.setItem(REVIEW_PGN_KEY, pgn || '');
-    } catch (_) {}
-  }
-
   return {
-    formatDate,
-    makeFilename,
-    stageReviewPgn,
     HISTORY_KEY,
     REVIEW_PGN_KEY,
     generateId,
@@ -282,8 +274,11 @@ const MatchHistory = (() => {
     deleteMatch,
     clearAll,
     getStats,
+    formatDate,
     formatShortDate,
     formatRelativeTime,
+    makeFilename,
+    stageReviewPgn,
     buildOfficialPgn,
     downloadPgn,
     copyPgn,
