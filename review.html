@@ -661,7 +661,7 @@
       <header class="flex items-center justify-between px-4 py-3 bg-[#262522] border-b border-[#3d3b37]">
         <div class="flex items-center gap-2">
           <span class="w-2.5 h-2.5 rounded-full bg-[#81b64c] animate-ping"></span>
-          <h2 id="loading-title" class="text-sm font-extrabold text-white">Running Stockfish Review...</h2>
+          <h2 id="loading-title" class="text-sm font-extrabold text-white whitespace-nowrap">Stockfish Review</h2>
         </div>
         <div class="flex items-center gap-2"><span id="loading-mode-pill" class="text-[11px] font-bold uppercase px-2 py-0.5 rounded bg-[#302e2b] text-[#95b776]">Deep</span><a href="index.html?from=review" class="tg-home-btn" title="Back to Train and Grow Home" aria-label="Home"><svg class="w-4 h-4 text-[#81b64c]" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg><span>Home</span></a></div>
       </header>
@@ -1537,6 +1537,8 @@
         versionName: "Stockfish WASM",
         messageHandler: null
       },
+      isAnalyzing: false,
+      analysisRunId: 0,
       parsedGame: null,
       activeReport: null,
       reviewUI: {
@@ -1909,35 +1911,92 @@
       };
     }
 
-    // Run a single UCI search on FEN with depth + movetime + MultiPV and watchdog protection
-    function analyzePositionUCI(fen, turnColor, depth, movetimeMs, multiPvCount) {
+    function setReportButtonsDisabled(disabled) {
+      const liteBtn = document.getElementById("btn-lite-report");
+      const deepBtn = document.getElementById("btn-deep-report");
+      if (liteBtn) {
+        liteBtn.disabled = disabled;
+        liteBtn.style.opacity = disabled ? "0.6" : "";
+        liteBtn.style.pointerEvents = disabled ? "none" : "";
+      }
+      if (deepBtn) {
+        deepBtn.disabled = disabled;
+        deepBtn.style.opacity = disabled ? "0.6" : "";
+        deepBtn.style.pointerEvents = disabled ? "none" : "";
+      }
+    }
+
+    function cancelActiveAnalysis() {
+      appState.analysisRunId++;
+      appState.isAnalyzing = false;
+      appState.engine.messageHandler = null;
+      try {
+        if (appState.engine.worker) appState.engine.worker.postMessage("stop");
+      } catch (e) {}
+      setReportButtonsDisabled(false);
+    }
+
+    // Run a single UCI search on FEN with strict stop+isready sync, MultiPV, and watchdog
+    function analyzePositionUCI(fen, turnColor, depth, movetimeMs, multiPvCount, runId) {
       return new Promise((resolve) => {
         const worker = appState.engine.worker;
-        if (!worker) {
-          resolve({ pvs: [] });
+        if (!worker || (runId !== undefined && runId !== appState.analysisRunId)) {
+          resolve({ pvs: [], cancelled: true });
           return;
         }
 
         const pvMap = {};
         let finished = false;
+        let searchStarted = false;
+        let watchdog = null;
+        let readyTimer = null;
 
-        const finishSearch = () => {
+        const finishSearch = (cancelled = false) => {
           if (finished) return;
           finished = true;
-          appState.engine.messageHandler = null;
+          if (watchdog) clearTimeout(watchdog);
+          if (readyTimer) clearTimeout(readyTimer);
+          if (appState.engine.messageHandler === handler) {
+            appState.engine.messageHandler = null;
+          }
           const sortedPvs = Object.keys(pvMap)
             .map(Number)
             .sort((a, b) => a - b)
             .map((k) => pvMap[k]);
-          resolve({ pvs: sortedPvs });
+          resolve({ pvs: sortedPvs, cancelled });
         };
 
-        const watchdog = setTimeout(() => {
-          try { worker.postMessage("stop"); } catch (e) {}
-          setTimeout(finishSearch, 120);
-        }, movetimeMs + 450);
+        const beginSearch = () => {
+          if (finished || searchStarted) return;
+          if (runId !== undefined && runId !== appState.analysisRunId) {
+            finishSearch(true);
+            return;
+          }
+          searchStarted = true;
+          if (readyTimer) { clearTimeout(readyTimer); readyTimer = null; }
 
-        appState.engine.messageHandler = (line) => {
+          watchdog = setTimeout(() => {
+            try { worker.postMessage("stop"); } catch (e) {}
+            setTimeout(() => finishSearch(false), 120);
+          }, movetimeMs + 450);
+
+          worker.postMessage("setoption name MultiPV value " + multiPvCount);
+          worker.postMessage("position fen " + fen);
+          worker.postMessage("go depth " + depth + " movetime " + movetimeMs);
+        };
+
+        const handler = (line) => {
+          if (runId !== undefined && runId !== appState.analysisRunId) {
+            finishSearch(true);
+            return;
+          }
+          if (!searchStarted) {
+            if (line === "readyok" || line.startsWith("readyok")) {
+              beginSearch();
+            }
+            return;
+          }
+
           if (line.startsWith("info ") && line.includes(" score ") && line.includes(" pv ")) {
             const mpvMatch = line.match(/\bmultipv\s+(\d+)/);
             const mpv = mpvMatch ? parseInt(mpvMatch[1], 10) : 1;
@@ -1973,7 +2032,7 @@
               };
             }
           } else if (line.startsWith("bestmove ")) {
-            clearTimeout(watchdog);
+            if (watchdog) clearTimeout(watchdog);
             const bmParts = line.split(/\s+/);
             const bmUci = bmParts[1] && bmParts[1] !== "(none)" ? bmParts[1] : null;
             if (!pvMap[1] && bmUci) {
@@ -1986,13 +2045,18 @@
                 pvUci: [bmUci]
               };
             }
-            finishSearch();
+            finishSearch(false);
           }
         };
 
-        worker.postMessage("setoption name MultiPV value " + multiPvCount);
-        worker.postMessage("position fen " + fen);
-        worker.postMessage("go depth " + depth + " movetime " + movetimeMs);
+        appState.engine.messageHandler = handler;
+        readyTimer = setTimeout(beginSearch, 600);
+        try {
+          worker.postMessage("stop");
+          worker.postMessage("isready");
+        } catch (e) {
+          beginSearch();
+        }
       });
     }
 
@@ -2429,9 +2493,15 @@
     // 8. FULL GAME ANALYSIS CONTROLLER (Single-Pass MultiPV + Caching)
     // =========================================================================
     async function startGameAnalysis(mode) {
-      if (!appState.parsedGame) return;
+      if (!appState.parsedGame || appState.isAnalyzing) return;
+      appState.isAnalyzing = true;
+      const runId = ++appState.analysisRunId;
+      setReportButtonsDisabled(true);
+
+      try {
       if (appState.engine.status !== "ready") {
         await initStockfishEngine();
+        if (runId !== appState.analysisRunId) return;
         if (appState.engine.status !== "ready") {
           showView("HOME");
           return;
@@ -2439,7 +2509,7 @@
       }
 
       const game = appState.parsedGame;
-      const cacheKey = `cbmr_v2_${game.hash}_${mode}`;
+      const cacheKey = `cbmr_v3_${game.hash}_${mode}`;
 
       // Check localStorage or session memory cache first
       let cachedReport = null;
@@ -2480,6 +2550,7 @@
       appState.engine.worker.postMessage("ucinewgame");
 
       for (let i = 0; i < totalPositions; i++) {
+        if (runId !== appState.analysisRunId) return;
         const fen = i === 0 ? game.startFen : game.moves[i - 1].fenAfter;
         const turnColor = i % 2 === 0 ? "w" : "b";
 
@@ -2512,7 +2583,8 @@
           continue;
         }
 
-        const res = await analyzePositionUCI(fen, turnColor, depth, movetime, multiPv);
+        const res = await analyzePositionUCI(fen, turnColor, depth, movetime, multiPv, runId);
+        if (runId !== appState.analysisRunId || res.cancelled) return;
         const topPv = res.pvs[0] || { cpWhite: 0, mateWhite: null, firstMoveUci: null, pvUci: [] };
         posEvals.push({
           cpWhite: topPv.cpWhite,
@@ -2764,11 +2836,18 @@
         localStorageAvailable = false;
       }
 
+      if (runId !== appState.analysisRunId) return;
       appState.activeReport = fullReport;
       appState.reviewUI.hasVisitedBoard = false;
       appState.reviewUI.currentPly = 0;
       populateReviewSummaryPage(fullReport);
       showView("SUMMARY");
+      } finally {
+        if (runId === appState.analysisRunId) {
+          appState.isAnalyzing = false;
+          setReportButtonsDisabled(false);
+        }
+      }
     }
 
     // =========================================================================
@@ -3315,6 +3394,9 @@
     // 11. USER INTERACTION HANDLERS & NAVIGATION CONTROLS
     // =========================================================================
     function showView(viewName) {
+      if (appState.currentView === "LOADING" && viewName !== "LOADING" && viewName !== "SUMMARY" && appState.isAnalyzing) {
+        cancelActiveAnalysis();
+      }
       appState.currentView = viewName;
       const views = {
         SPLASH: "view-splash",
@@ -3384,10 +3466,10 @@
       document.getElementById("deep-time-est").textContent = `Depth 18 • ~${deepSeconds}s`;
 
       // Check if cached report already exists
-      const liteCached = memoryReportCache.has(`cbmr_v2_${parsed.hash}_lite`) ||
-        (() => { try { return Boolean(localStorage.getItem(`cbmr_v2_${parsed.hash}_lite`)); } catch (e) { return false; } })();
-      const deepCached = memoryReportCache.has(`cbmr_v2_${parsed.hash}_deep`) ||
-        (() => { try { return Boolean(localStorage.getItem(`cbmr_v2_${parsed.hash}_deep`)); } catch (e) { return false; } })();
+      const liteCached = memoryReportCache.has(`cbmr_v3_${parsed.hash}_lite`) ||
+        (() => { try { return Boolean(localStorage.getItem(`cbmr_v3_${parsed.hash}_lite`)); } catch (e) { return false; } })();
+      const deepCached = memoryReportCache.has(`cbmr_v3_${parsed.hash}_deep`) ||
+        (() => { try { return Boolean(localStorage.getItem(`cbmr_v3_${parsed.hash}_deep`)); } catch (e) { return false; } })();
 
       const cacheHint = document.getElementById("preview-cache-hint");
       if (deepCached || liteCached) {
@@ -3483,7 +3565,7 @@
         const keys = [];
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i);
-          if (k && k.startsWith("cbmr_v2_")) keys.push(k);
+          if (k && (k.startsWith("cbmr_v2_") || k.startsWith("cbmr_v3_"))) keys.push(k);
         }
         keys.forEach((k) => localStorage.removeItem(k));
       } catch (e) {}
